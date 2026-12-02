@@ -170,12 +170,10 @@ function paydaysInMonth(month: Date, days: [number, number]): Date[] {
 /** The first semi-monthly payday on or after `date`. */
 function paydayOnOrAfter(date: Date, days: [number, number]): Date {
   const day = startOfDay(date);
-  for (const month of [day, addMonths(startOfMonth(day), 1)]) {
-    const found = paydaysInMonth(month, days).find((p) => p >= day);
-    if (found) return found;
-  }
-  // Unreachable: next month always has a payday.
-  return day;
+  return (
+    paydaysInMonth(day, days).find((p) => p >= day) ??
+    paydaysInMonth(addMonths(startOfMonth(day), 1), days)[0]
+  );
 }
 
 /** The payday `steps` semi-monthly paydays after (or before) `payday`. */

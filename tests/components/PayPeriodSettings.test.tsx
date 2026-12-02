@@ -111,6 +111,35 @@ describe("PayPeriodSettings", () => {
     );
   });
 
+  it("edits saved twice-a-month paydays with an optimistic update", async () => {
+    mocks.updatePayPeriodSettingsAction.mockResolvedValue({ success: true });
+    const onUpdateOptimistic = renderPayPeriodSettings({
+      ...saved,
+      frequency: "semi-monthly",
+      holdback_days: 0,
+      first_month_day: 1,
+      second_month_day: 15,
+    });
+    expect(screen.getByLabelText("First payday")).toHaveValue("1");
+    expect(save()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Second payday"), {
+      target: { value: "16" },
+    });
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(mocks.updatePayPeriodSettingsAction).toHaveBeenCalledWith(
+        true,
+        "semi-monthly",
+        "2026-11-13",
+        0,
+        [1, 16],
+      ),
+    );
+    expect(onUpdateOptimistic).toHaveBeenCalledWith(
+      expect.objectContaining({ first_month_day: 1, second_month_day: 16 }),
+    );
+  });
+
   it("needs two different days for twice-a-month pay", () => {
     renderPayPeriodSettings();
     fireEvent.click(toggle());

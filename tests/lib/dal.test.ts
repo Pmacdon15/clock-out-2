@@ -2344,6 +2344,26 @@ describe("updatePayPeriodSettingsDal", () => {
     );
   });
 
+  it("saves semi-monthly paydays", async () => {
+    mocks.protect.mockResolvedValue(admin);
+    mocks.dbUpdatePayPeriodSettings.mockResolvedValue({ org_id: "org_1" });
+    await updatePayPeriodSettingsDal(
+      true,
+      "semi-monthly",
+      "2026-11-13",
+      0,
+      [1, 15],
+    );
+    expect(mocks.dbUpdatePayPeriodSettings).toHaveBeenCalledWith(
+      "org_1",
+      true,
+      "semi-monthly",
+      "2026-11-13",
+      0,
+      [1, 15],
+    );
+  });
+
   it("returns an error when the save fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.protect.mockResolvedValue(admin);

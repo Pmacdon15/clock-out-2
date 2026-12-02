@@ -256,6 +256,30 @@ describe("semi-monthly pay periods", () => {
     ]);
   });
 
+  it("pays once when both days fall past a short month's end", () => {
+    const s = semi(29, 31);
+    expect(range(s, "2027-02-10")).toEqual([
+      "2027-02-01",
+      "2027-02-28",
+      "2027-02-28",
+    ]);
+    expect(range(s, "2027-03-01")).toEqual([
+      "2027-03-01",
+      "2027-03-29",
+      "2027-03-29",
+    ]);
+  });
+
+  it("falls back to 2-week periods when the days are missing", () => {
+    const s = settings({ frequency: "semi-monthly", holdback_days: 0 });
+    expect(range(s, "2026-11-13")).toEqual([
+      "2026-10-31",
+      "2026-11-13",
+      "2026-11-13",
+    ]);
+    expect(describePayFrequency(s)).toBe("twice a month");
+  });
+
   it("steps forward and back by offset across months", () => {
     const s = semi(1, 16);
     expect(range(s, "2026-12-10", 1)).toEqual([

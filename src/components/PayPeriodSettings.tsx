@@ -88,7 +88,8 @@ export default function PayPeriodSettings({
   });
 
   const semiMonthly = draft.frequency === "semi-monthly";
-  const monthDays = draftMonthDays(draft);
+  const monthDays = semiMonthly ? draftMonthDays(draft) : null;
+  const [firstMonthDay, secondMonthDay] = monthDays ?? [null, null];
   const valid = isValidPayPeriodInput({ ...draft, monthDays });
   const hasChanged =
     draft.enabled !== saved.enabled ||
@@ -96,8 +97,8 @@ export default function PayPeriodSettings({
     draft.anchorPayday !== saved.anchorPayday ||
     draft.holdbackDays !== saved.holdbackDays ||
     (semiMonthly &&
-      (monthDays?.[0] !== saved.firstMonthDay ||
-        monthDays?.[1] !== saved.secondMonthDay));
+      (firstMonthDay !== saved.firstMonthDay ||
+        secondMonthDay !== saved.secondMonthDay));
 
   const preview = valid
     ? listPayPeriods(
@@ -107,8 +108,8 @@ export default function PayPeriodSettings({
           frequency: draft.frequency,
           anchor_payday: draft.anchorPayday,
           holdback_days: draft.holdbackDays,
-          first_month_day: monthDays?.[0] ?? null,
-          second_month_day: monthDays?.[1] ?? null,
+          first_month_day: firstMonthDay,
+          second_month_day: secondMonthDay,
         },
         new Date(),
         0,
@@ -295,12 +296,8 @@ export default function PayPeriodSettings({
                   frequency: draft.frequency,
                   anchor_payday: draft.anchorPayday,
                   holdback_days: draft.holdbackDays,
-                  first_month_day: semiMonthly
-                    ? (monthDays?.[0] ?? null)
-                    : null,
-                  second_month_day: semiMonthly
-                    ? (monthDays?.[1] ?? null)
-                    : null,
+                  first_month_day: firstMonthDay,
+                  second_month_day: secondMonthDay,
                 });
               }
               await mutate(draft);
