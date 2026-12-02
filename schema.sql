@@ -363,16 +363,24 @@ CREATE INDEX IF NOT EXISTS payroll_custom_deductions_org_idx
 
 -- When paydays fall: every 7 ('weekly') or 14 ('bi-weekly') days from
 -- anchor_payday (YYYY-MM-DD). Each payday pays for the 7 or 14 days ending
--- holdback_days before it (0 = the period ends on payday). When enabled the
--- Hours view offers a Pay Period timeframe.
+-- holdback_days before it (0 = the period ends on payday). 'semi-monthly'
+-- paydays fall on first_month_day and second_month_day of every month
+-- (31 = the last day); each period runs from the day after the previous
+-- payday. When enabled the Hours view offers a Pay Period timeframe.
 CREATE TABLE IF NOT EXISTS pay_period_settings (
     org_id TEXT PRIMARY KEY REFERENCES settings(org_id) ON DELETE CASCADE,
     enabled BOOLEAN NOT NULL DEFAULT FALSE,
     frequency TEXT NOT NULL DEFAULT 'bi-weekly',
     anchor_payday TEXT NOT NULL,
     holdback_days INTEGER NOT NULL DEFAULT 0,
+    first_month_day INTEGER,
+    second_month_day INTEGER,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+
+ALTER TABLE pay_period_settings
+    ADD COLUMN IF NOT EXISTS first_month_day INTEGER,
+    ADD COLUMN IF NOT EXISTS second_month_day INTEGER;
 
 -- Shift swap and pickup requests between members, approved by an admin.
 --   offer:  the owner posts their shift; a coworker claims it.

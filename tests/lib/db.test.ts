@@ -1126,13 +1126,19 @@ describe("pay period settings", () => {
   it("ensurePayPeriodSettingsTable creates settings then pay_period_settings", async () => {
     sql.mockResolvedValue([]);
     await db.ensurePayPeriodSettingsTable();
-    expect(sql).toHaveBeenCalledTimes(2);
+    expect(sql).toHaveBeenCalledTimes(3);
     expect(textOf(0)).toContain("CREATE TABLE IF NOT EXISTS settings");
     expect(textOf(1)).toContain(
       "CREATE TABLE IF NOT EXISTS pay_period_settings",
     );
     expect(textOf(1)).toContain("REFERENCES settings(org_id)");
     expect(textOf(1)).toContain("holdback_days INTEGER NOT NULL DEFAULT 0");
+    expect(textOf(2)).toContain(
+      "ADD COLUMN IF NOT EXISTS first_month_day INTEGER",
+    );
+    expect(textOf(2)).toContain(
+      "ADD COLUMN IF NOT EXISTS second_month_day INTEGER",
+    );
   });
 
   it("ensurePayPeriodSettingsTable only runs once per instance", async () => {
@@ -1140,7 +1146,7 @@ describe("pay period settings", () => {
     await db.ensurePayPeriodSettingsTable();
     await db.ensurePayPeriodSettingsTable();
     await db.ensurePayPeriodSettingsTable();
-    expect(sql).toHaveBeenCalledTimes(2);
+    expect(sql).toHaveBeenCalledTimes(3);
   });
 
   it("ensurePayPeriodSettingsTable retries after a failure", async () => {
@@ -1149,11 +1155,12 @@ describe("pay period settings", () => {
     sql.mockReset();
     sql.mockResolvedValue([]);
     await db.ensurePayPeriodSettingsTable();
-    expect(sql).toHaveBeenCalledTimes(2);
+    expect(sql).toHaveBeenCalledTimes(3);
   });
 
   it("dbGetPayPeriodSettings creates the table, then reads and tags the cache", async () => {
     sql
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ org_id: "o1", enabled: true }]);
@@ -1161,8 +1168,8 @@ describe("pay period settings", () => {
       org_id: "o1",
       enabled: true,
     });
-    expect(textOf(2)).toContain("SELECT * FROM pay_period_settings");
-    expect(valuesOf(2)).toEqual(["o1"]);
+    expect(textOf(3)).toContain("SELECT * FROM pay_period_settings");
+    expect(valuesOf(3)).toEqual(["o1"]);
     expect(cacheTag).toHaveBeenCalledWith("pay-period-settings-o1");
     expect(cacheLife).toHaveBeenCalledWith("hours");
   });
@@ -1172,23 +1179,55 @@ describe("pay period settings", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ org_id: "o1", enabled: true }]);
     await expect(
       db.dbUpdatePayPeriodSettings("o1", true, "weekly", "2026-11-13", 7),
     ).resolves.toEqual({ org_id: "o1", enabled: true });
-    expect(textOf(2)).toContain("INSERT INTO settings");
-    expect(textOf(3)).toContain("INSERT INTO pay_period_settings");
-    expect(textOf(3)).toContain("ON CONFLICT (org_id)");
-    expect(valuesOf(3)).toEqual([
+    expect(textOf(3)).toContain("INSERT INTO settings");
+    expect(textOf(4)).toContain("INSERT INTO pay_period_settings");
+    expect(textOf(4)).toContain("ON CONFLICT (org_id)");
+    expect(valuesOf(4)).toEqual([
       "o1",
       true,
       "weekly",
       "2026-11-13",
       7,
+      null,
+      null,
       true,
       "weekly",
       "2026-11-13",
       7,
+      null,
+      null,
+    ]);
+  });
+
+  it("dbUpdatePayPeriodSettings saves semi-monthly paydays", async () => {
+    sql.mockResolvedValue([{ org_id: "o1", enabled: true }]);
+    await db.dbUpdatePayPeriodSettings(
+      "o1",
+      true,
+      "semi-monthly",
+      "2026-12-01",
+      0,
+      [1, 15],
+    );
+    expect(valuesOf(4)).toEqual([
+      "o1",
+      true,
+      "semi-monthly",
+      "2026-12-01",
+      0,
+      1,
+      15,
+      true,
+      "semi-monthly",
+      "2026-12-01",
+      0,
+      1,
+      15,
     ]);
   });
 });

@@ -78,6 +78,83 @@ describe("PayPeriodSettings", () => {
     expect(save()).toBeEnabled();
   });
 
+  it("saves two days of the month for twice-a-month pay", async () => {
+    mocks.updatePayPeriodSettingsAction.mockResolvedValue({ success: true });
+    renderPayPeriodSettings();
+    fireEvent.click(toggle());
+    fireEvent.change(screen.getByLabelText("How often you pay"), {
+      target: { value: "semi-monthly" },
+    });
+    expect(screen.queryByLabelText("A payday")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("First payday")).toHaveValue("15");
+    expect(screen.getByLabelText("Second payday")).toHaveValue("31");
+    fireEvent.change(screen.getByLabelText("First payday"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByLabelText("Second payday"), {
+      target: { value: "16" },
+    });
+    expect(rows()).toEqual([
+      "Nov 2 – Nov 16Paid Mon, Nov 16",
+      "Nov 17 – Dec 1Paid Tue, Dec 1",
+      "Dec 2 – Dec 16Paid Wed, Dec 16",
+    ]);
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(mocks.updatePayPeriodSettingsAction).toHaveBeenCalledWith(
+        true,
+        "semi-monthly",
+        "2026-11-06",
+        0,
+        [1, 16],
+      ),
+    );
+  });
+
+  it("edits saved twice-a-month paydays with an optimistic update", async () => {
+    mocks.updatePayPeriodSettingsAction.mockResolvedValue({ success: true });
+    const onUpdateOptimistic = renderPayPeriodSettings({
+      ...saved,
+      frequency: "semi-monthly",
+      holdback_days: 0,
+      first_month_day: 1,
+      second_month_day: 15,
+    });
+    expect(screen.getByLabelText("First payday")).toHaveValue("1");
+    expect(save()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Second payday"), {
+      target: { value: "16" },
+    });
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(mocks.updatePayPeriodSettingsAction).toHaveBeenCalledWith(
+        true,
+        "semi-monthly",
+        "2026-11-13",
+        0,
+        [1, 16],
+      ),
+    );
+    expect(onUpdateOptimistic).toHaveBeenCalledWith(
+      expect.objectContaining({ first_month_day: 1, second_month_day: 16 }),
+    );
+  });
+
+  it("needs two different days for twice-a-month pay", () => {
+    renderPayPeriodSettings();
+    fireEvent.click(toggle());
+    fireEvent.change(screen.getByLabelText("How often you pay"), {
+      target: { value: "semi-monthly" },
+    });
+    fireEvent.change(screen.getByLabelText("First payday"), {
+      target: { value: "31" },
+    });
+    expect(
+      screen.getByText("Pick two different paydays to see your pay periods."),
+    ).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
   it("describes each hold-back choice", () => {
     renderPayPeriodSettings();
     fireEvent.click(toggle());
@@ -116,6 +193,7 @@ describe("PayPeriodSettings", () => {
         "weekly",
         "2026-11-13",
         7,
+        null,
       ),
     );
     await waitFor(() =>
@@ -143,6 +221,7 @@ describe("PayPeriodSettings", () => {
         "weekly",
         "2026-11-13",
         7,
+        null,
       ),
     );
     expect(onUpdateOptimistic).toHaveBeenCalledWith({
@@ -150,6 +229,8 @@ describe("PayPeriodSettings", () => {
       frequency: "weekly",
       anchor_payday: "2026-11-13",
       holdback_days: 7,
+      first_month_day: null,
+      second_month_day: null,
     });
   });
 

@@ -267,12 +267,14 @@ export async function updatePayPeriodSettingsAction(
   frequency: PayPeriodSettingsData["frequency"],
   anchorPayday: string,
   holdbackDays: number,
+  monthDays: [number, number] | null = null,
 ) {
   const result = await updatePayPeriodSettingsDal(
     enabled,
     frequency,
     anchorPayday,
     holdbackDays,
+    monthDays,
   );
 
   return result.match(

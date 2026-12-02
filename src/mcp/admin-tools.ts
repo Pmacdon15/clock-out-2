@@ -49,10 +49,13 @@ import {
 } from "@/lib/overtime";
 import {
   describeHoldback,
+  describePayFrequency,
   formatPayday,
   formatPayPeriodRange,
+  getMonthDays,
   getPayPeriod,
   isPayPeriodEnabled,
+  isValidMonthDays,
   isValidPayPeriodInput,
   MAX_HOLDBACK_DAYS,
   PAY_PERIOD_FREQUENCIES,
@@ -342,10 +345,17 @@ export const managePayPeriodSettingsInputSchema = z.object({
     .enum(PAY_PERIOD_FREQUENCIES)
     .optional()
     .describe(
-      "For 'update': 'weekly' (paid every week, 7-day periods) or 'bi-weekly' (every 2 weeks, 14-day periods). Defaults to 'bi-weekly' when setting up.",
+      "For 'update': 'weekly' (paid every week, 7-day periods), 'bi-weekly' (every 2 weeks, 14-day periods) or 'semi-monthly' (twice a month on two chosen days, see month_days). Defaults to 'bi-weekly' when setting up.",
+    ),
+  month_days: z
+    .array(z.number().int().min(1).max(31))
+    .length(2)
+    .optional()
+    .describe(
+      "For 'update' with frequency 'semi-monthly': the two days of the month paydays fall on, e.g. [1, 15], [1, 16] or [15, 31]. 31 means the last day of the month; a day past a short month's end falls on its last day. Required when switching to 'semi-monthly' for the first time.",
     ),
   payday: dateField(
-    "For 'update': any one payday (YYYY-MM-DD), past or upcoming; the rest repeat from it. Required the first time pay periods are set up.",
+    "For 'update': any one payday (YYYY-MM-DD), past or upcoming; the rest repeat from it. Required the first time pay periods are set up, unless frequency is 'semi-monthly' (then month_days sets the paydays).",
   ),
   holdback_days: z
     .number()
@@ -1383,13 +1393,16 @@ function periodInfo(period: PayPeriod) {
 }
 
 function describePayPeriods(settings: PayPeriodSettingsData) {
-  const often =
-    settings.frequency === "weekly" ? "every week" : "every 2 weeks";
+  const often = describePayFrequency(settings);
   const holdback =
     settings.holdback_days === 0
       ? "no hold-back (each period ends on payday)"
       : `a ${describeHoldback(settings.holdback_days)} hold-back`;
-  return `paid ${often} from ${settings.anchor_payday}, with ${holdback}`;
+  const from =
+    settings.frequency === "semi-monthly"
+      ? ""
+      : ` from ${settings.anchor_payday}`;
+  return `paid ${often}${from}, with ${holdback}`;
 }
 
 export async function managePayPeriodSettingsTool(
@@ -1407,6 +1420,7 @@ export async function managePayPeriodSettingsTool(
         frequency: current.frequency,
         payday: current.anchor_payday,
         holdback_days: Number(current.holdback_days),
+        month_days: getMonthDays(current),
       }
     : null;
 
@@ -1444,18 +1458,37 @@ export async function managePayPeriodSettingsTool(
     input.enabled === undefined &&
     input.frequency === undefined &&
     input.payday === undefined &&
-    input.holdback_days === undefined
+    input.holdback_days === undefined &&
+    input.month_days === undefined
   ) {
     return invalid(
-      "Nothing to update. Pass enabled, frequency, payday and/or holdback_days.",
+      "Nothing to update. Pass enabled, frequency, payday, month_days and/or holdback_days.",
     );
   }
+  const frequency =
+    input.frequency ??
+    (input.month_days ? "semi-monthly" : undefined) ??
+    settings?.frequency ??
+    "bi-weekly";
+  const monthDays = input.month_days
+    ? ([...input.month_days].sort((a, b) => a - b) as [number, number])
+    : (settings?.month_days ?? null);
   const next = {
     enabled: input.enabled ?? settings?.enabled ?? true,
-    frequency: input.frequency ?? settings?.frequency ?? "bi-weekly",
-    payday: input.payday ?? settings?.payday,
+    frequency,
+    payday:
+      input.payday ??
+      settings?.payday ??
+      // Semi-monthly paydays come from month_days; keep a placeholder.
+      (frequency === "semi-monthly" ? ymd(new Date()) : undefined),
     holdback_days: input.holdback_days ?? settings?.holdback_days ?? 0,
+    month_days: frequency === "semi-monthly" ? monthDays : null,
   };
+  if (frequency === "semi-monthly" && !isValidMonthDays(next.month_days)) {
+    return invalid(
+      "Pass month_days with two different days of the month (e.g. [1, 15]; 31 = last day) for semi-monthly pay periods.",
+    );
+  }
   if (next.payday === undefined) {
     return invalid(
       "Pass a payday (YYYY-MM-DD) to set up pay periods; the rest repeat from it.",
@@ -1467,6 +1500,7 @@ export async function managePayPeriodSettingsTool(
       frequency: next.frequency,
       anchorPayday: next.payday,
       holdbackDays: next.holdback_days,
+      monthDays: next.month_days,
     })
   ) {
     return invalid("Invalid pay period settings.");
@@ -1477,6 +1511,7 @@ export async function managePayPeriodSettingsTool(
     next.frequency,
     next.payday,
     next.holdback_days,
+    next.month_days,
   );
   revalidate(`pay-period-settings-${org.orgId}`);
   const saved = {
@@ -1484,6 +1519,7 @@ export async function managePayPeriodSettingsTool(
     frequency: updated.frequency,
     payday: updated.anchor_payday,
     holdback_days: Number(updated.holdback_days),
+    month_days: getMonthDays(updated),
   };
   return {
     summary: saved.enabled

@@ -867,6 +867,7 @@ describe("updatePayPeriodSettingsAction", () => {
       "weekly",
       "2026-11-13",
       7,
+      null,
     );
     expect(mocks.updateTag).toHaveBeenCalledWith("pay-period-settings-org_1");
   });

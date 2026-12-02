@@ -120,14 +120,17 @@ export type OvertimeSettingsData = {
 /**
  * When paydays fall and which worked days each one pays for. A payday every
  * week or two weeks from `anchor_payday` (YYYY-MM-DD) pays for the 7 or 14
- * days ending `holdback_days` before it.
+ * days ending `holdback_days` before it. 'semi-monthly' paydays fall on
+ * `first_month_day` and `second_month_day` of every month (31 = last day).
  */
 export type PayPeriodSettingsData = {
   org_id: string;
   enabled: boolean;
-  frequency: "weekly" | "bi-weekly";
+  frequency: "weekly" | "bi-weekly" | "semi-monthly";
   anchor_payday: string;
   holdback_days: number;
+  first_month_day?: number | null;
+  second_month_day?: number | null;
   updated_at?: Date;
 };
 

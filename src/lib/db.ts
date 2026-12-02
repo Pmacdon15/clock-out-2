@@ -557,6 +557,12 @@ export async function ensurePayPeriodSettingsTable(): Promise<void> {
 			updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 		)
 	`;
+    // Semi-monthly paydays (days of the month, 31 = last day).
+    await sql`
+		ALTER TABLE pay_period_settings
+			ADD COLUMN IF NOT EXISTS first_month_day INTEGER,
+			ADD COLUMN IF NOT EXISTS second_month_day INTEGER
+	`;
   })();
   payPeriodSettingsTableReady = true;
 }
@@ -583,8 +589,11 @@ export async function dbUpdatePayPeriodSettings(
   frequency: PayPeriodSettingsData["frequency"],
   anchorPayday: string,
   holdbackDays: number,
+  monthDays: [number, number] | null = null,
 ) {
   await ensurePayPeriodSettingsTable();
+  const firstMonthDay = monthDays?.[0] ?? null;
+  const secondMonthDay = monthDays?.[1] ?? null;
   await sql`
 		INSERT INTO settings (org_id, updated_at)
 		VALUES (${orgId}, NOW())
@@ -593,15 +602,18 @@ export async function dbUpdatePayPeriodSettings(
 
   const [updated] = await sql`
 		INSERT INTO pay_period_settings (
-			org_id, enabled, frequency, anchor_payday, holdback_days, updated_at
+			org_id, enabled, frequency, anchor_payday, holdback_days,
+			first_month_day, second_month_day, updated_at
 		)
-		VALUES (${orgId}, ${enabled}, ${frequency}, ${anchorPayday}, ${holdbackDays}, NOW())
+		VALUES (${orgId}, ${enabled}, ${frequency}, ${anchorPayday}, ${holdbackDays}, ${firstMonthDay}, ${secondMonthDay}, NOW())
 		ON CONFLICT (org_id)
 		DO UPDATE SET
             enabled = ${enabled},
             frequency = ${frequency},
             anchor_payday = ${anchorPayday},
             holdback_days = ${holdbackDays},
+            first_month_day = ${firstMonthDay},
+            second_month_day = ${secondMonthDay},
             updated_at = NOW()
 		RETURNING *
 	`;
