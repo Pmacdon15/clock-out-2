@@ -954,6 +954,7 @@ describe("manage_pay_period_settings", () => {
       "bi-weekly",
       "2026-11-13",
       0,
+      null,
     );
     expect(m.revalidateTag).toHaveBeenCalledWith("pay-period-settings-org_1", {
       expire: 0,
@@ -974,10 +975,46 @@ describe("manage_pay_period_settings", () => {
       "weekly",
       "2026-11-13",
       7,
+      null,
     );
     expect(res.summary).toBe(
       "Updated pay periods for Acme: paid every week from 2026-11-13, with a 1 week hold-back.",
     );
+  });
+
+  it("switches to twice-a-month paydays from month_days", async () => {
+    m.dbGetPayPeriodSettings.mockResolvedValue(saved);
+    m.dbUpdatePayPeriodSettings.mockResolvedValue({
+      ...saved,
+      frequency: "semi-monthly",
+      first_month_day: 15,
+      second_month_day: 31,
+    });
+    const res = await managePayPeriodSettingsTool(admin, {
+      action: "update",
+      month_days: [31, 15],
+    });
+    expect(m.dbUpdatePayPeriodSettings).toHaveBeenCalledWith(
+      "org_1",
+      true,
+      "semi-monthly",
+      "2026-11-13",
+      7,
+      [15, 31],
+    );
+    expect(res.summary).toBe(
+      "Updated pay periods for Acme: paid twice a month, on the 15th and last day, with a 1 week hold-back.",
+    );
+  });
+
+  it("needs two different month_days for semi-monthly", async () => {
+    m.dbGetPayPeriodSettings.mockResolvedValue(saved);
+    const res = await managePayPeriodSettingsTool(admin, {
+      action: "update",
+      frequency: "semi-monthly",
+    });
+    expect(res.summary).toContain("Pass month_days");
+    expect(m.dbUpdatePayPeriodSettings).not.toHaveBeenCalled();
   });
 
   it("turns pay periods off", async () => {

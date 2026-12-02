@@ -776,13 +776,20 @@ export async function updatePayPeriodSettingsDal(
   frequency: PayPeriodSettingsData["frequency"],
   anchorPayday: string,
   holdbackDays: number,
+  monthDays: [number, number] | null = null,
 ) {
   const authUser = await auth.protect();
   if (!authUser.userId || !authUser.orgId || authUser.orgRole !== "org:admin") {
     return errAsync({ reason: "Unauthorized" } as const);
   }
   if (
-    !isValidPayPeriodInput({ enabled, frequency, anchorPayday, holdbackDays })
+    !isValidPayPeriodInput({
+      enabled,
+      frequency,
+      anchorPayday,
+      holdbackDays,
+      monthDays,
+    })
   ) {
     return errAsync({ reason: "Invalid pay period settings" } as const);
   }
@@ -792,6 +799,7 @@ export async function updatePayPeriodSettingsDal(
     frequency,
     anchorPayday,
     holdbackDays,
+    frequency === "semi-monthly" ? monthDays : null,
   )
     .then((updated) => {
       return okAsync(updated);

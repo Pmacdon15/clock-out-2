@@ -2340,6 +2340,7 @@ describe("updatePayPeriodSettingsDal", () => {
       "bi-weekly",
       "2026-11-13",
       7,
+      null,
     );
   });
 

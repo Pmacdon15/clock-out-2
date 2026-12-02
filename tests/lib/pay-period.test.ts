@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   describeHoldback,
+  describeMonthDay,
+  describePayFrequency,
   formatPayday,
   formatPayPeriodRange,
   getPayPeriod,
   isPayPeriodEnabled,
   isPayPeriodFrequency,
   isValidHoldbackDays,
+  isValidMonthDays,
   isValidPayPeriodInput,
   listPayPeriods,
   MAX_HOLDBACK_DAYS,
@@ -31,9 +34,10 @@ const day = (value: string) => new Date(`${value}T00:00:00`);
 const ymd = (date: Date) => date.toLocaleDateString("en-CA");
 
 describe("isPayPeriodFrequency", () => {
-  it("accepts weekly and bi-weekly only", () => {
+  it("accepts weekly, bi-weekly and semi-monthly only", () => {
     expect(isPayPeriodFrequency("weekly")).toBe(true);
     expect(isPayPeriodFrequency("bi-weekly")).toBe(true);
+    expect(isPayPeriodFrequency("semi-monthly")).toBe(true);
     expect(isPayPeriodFrequency("monthly")).toBe(false);
     expect(isPayPeriodFrequency(undefined)).toBe(false);
   });
@@ -180,3 +184,143 @@ describe("formatting", () => {
     expect(describeHoldback(days)).toBe(text);
   });
 });
+
+describe("semi-monthly pay periods", () => {
+  const semi = (
+    first: number,
+    second: number,
+    holdback = 0,
+  ): PayPeriodSettingsData =>
+    settings({
+      frequency: "semi-monthly",
+      first_month_day: first,
+      second_month_day: second,
+      holdback_days: holdback,
+    });
+
+  const range = (s: PayPeriodSettingsData, date: string, offset = 0) => {
+    const p = getPayPeriod(s, day(date), offset);
+    return [ymd(p.start), ymd(p.end), ymd(p.payday)];
+  };
+
+  it("pays the 15th and last day for the two halves of the month", () => {
+    const s = semi(15, 31);
+    expect(range(s, "2026-12-02")).toEqual([
+      "2026-12-01",
+      "2026-12-15",
+      "2026-12-15",
+    ]);
+    expect(range(s, "2026-12-16")).toEqual([
+      "2026-12-16",
+      "2026-12-31",
+      "2026-12-31",
+    ]);
+    // February's last day is the 28th.
+    expect(range(s, "2027-02-20")).toEqual([
+      "2027-02-16",
+      "2027-02-28",
+      "2027-02-28",
+    ]);
+  });
+
+  it("pays the 1st and 15th, with each period ending on payday", () => {
+    const s = semi(1, 15);
+    expect(range(s, "2026-12-02")).toEqual([
+      "2026-12-02",
+      "2026-12-15",
+      "2026-12-15",
+    ]);
+    expect(range(s, "2026-12-20")).toEqual([
+      "2026-12-16",
+      "2027-01-01",
+      "2027-01-01",
+    ]);
+    expect(range(s, "2026-12-01")).toEqual([
+      "2026-11-16",
+      "2026-12-01",
+      "2026-12-01",
+    ]);
+  });
+
+  it("clamps a day past a short month to its last day", () => {
+    const s = semi(1, 30);
+    expect(range(s, "2027-02-10")).toEqual([
+      "2027-02-02",
+      "2027-02-28",
+      "2027-02-28",
+    ]);
+    expect(range(s, "2027-03-05")).toEqual([
+      "2027-03-02",
+      "2027-03-30",
+      "2027-03-30",
+    ]);
+  });
+
+  it("steps forward and back by offset across months", () => {
+    const s = semi(1, 16);
+    expect(range(s, "2026-12-10", 1)).toEqual([
+      "2026-12-17",
+      "2027-01-01",
+      "2027-01-01",
+    ]);
+    expect(range(s, "2026-12-10", -2)).toEqual([
+      "2026-11-02",
+      "2026-11-16",
+      "2026-11-16",
+    ]);
+  });
+
+  it("shifts periods back by a hold-back", () => {
+    const s = semi(15, 31, 7);
+    // Paid Dec 31 for Dec 9–24 (Dec 15 − 7 + 1 to Dec 31 − 7).
+    expect(range(s, "2026-12-20")).toEqual([
+      "2026-12-09",
+      "2026-12-24",
+      "2026-12-31",
+    ]);
+  });
+
+  it("lists contiguous periods", () => {
+    const periods = listPayPeriods(semi(1, 15), day("2026-12-10"), 3, 3);
+    for (let i = 0; i < periods.length - 1; i++) {
+      expect(ymd(addDaysLocal(periods[i + 1].end, 1))).toBe(
+        ymd(periods[i].start),
+      );
+    }
+  });
+
+  it("validates the two days", () => {
+    expect(isValidMonthDays([1, 15])).toBe(true);
+    expect(isValidMonthDays([15, 31])).toBe(true);
+    expect(isValidMonthDays([15, 15])).toBe(false);
+    expect(isValidMonthDays([16, 1])).toBe(false);
+    expect(isValidMonthDays([0, 15])).toBe(false);
+    expect(isValidMonthDays([1, 32])).toBe(false);
+    expect(
+      isValidPayPeriodInput({
+        enabled: true,
+        frequency: "semi-monthly",
+        anchorPayday: "2026-12-01",
+        holdbackDays: 0,
+      }),
+    ).toBe(false);
+    expect(isPayPeriodEnabled(semi(1, 15))).toBe(true);
+    expect(isPayPeriodEnabled(semi(15, 1))).toBe(false);
+  });
+
+  it("describes the paydays in words", () => {
+    expect(describeMonthDay(1)).toBe("1st");
+    expect(describeMonthDay(22)).toBe("22nd");
+    expect(describeMonthDay(13)).toBe("13th");
+    expect(describeMonthDay(31)).toBe("last day");
+    expect(describePayFrequency(semi(15, 31))).toBe(
+      "twice a month, on the 15th and last day",
+    );
+  });
+});
+
+function addDaysLocal(date: Date, days: number) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}

@@ -8,9 +8,12 @@ import { toast } from "sonner";
 import { updatePayPeriodSettingsAction } from "@/lib/actions";
 import {
   describeHoldback,
+  describeMonthDay,
   formatPayday,
   formatPayPeriodRange,
+  getMonthDays,
   isValidPayPeriodInput,
+  LAST_DAY_OF_MONTH,
   listPayPeriods,
   type PayPeriodFrequency,
 } from "@/lib/pay-period";
@@ -24,12 +27,27 @@ interface PayPeriodSettingsProps {
 
 const HOLDBACK_OPTIONS = [0, 7, 14] as const;
 
+/** 1st through 30th, then "Last day" (31). */
+const MONTH_DAY_OPTIONS = Array.from(
+  { length: LAST_DAY_OF_MONTH },
+  (_, i) => i + 1,
+);
+
 type Draft = {
   enabled: boolean;
   frequency: PayPeriodFrequency;
   anchorPayday: string;
   holdbackDays: number;
+  firstMonthDay: number;
+  secondMonthDay: number;
 };
+
+/** The draft's two days of the month, earliest first, or null if equal. */
+function draftMonthDays(draft: Draft): [number, number] | null {
+  const a = Math.min(draft.firstMonthDay, draft.secondMonthDay);
+  const b = Math.max(draft.firstMonthDay, draft.secondMonthDay);
+  return a === b ? null : [a, b];
+}
 
 function savedDraft(data: PayPeriodSettingsData | null): Draft {
   return {
@@ -39,6 +57,8 @@ function savedDraft(data: PayPeriodSettingsData | null): Draft {
       data?.anchor_payday ??
       format(nextFriday(addDays(new Date(), -1)), "yyyy-MM-dd"),
     holdbackDays: data?.holdback_days ?? 0,
+    firstMonthDay: getMonthDays(data)?.[0] ?? 15,
+    secondMonthDay: getMonthDays(data)?.[1] ?? LAST_DAY_OF_MONTH,
   };
 }
 
@@ -56,6 +76,7 @@ export default function PayPeriodSettings({
         next.frequency,
         next.anchorPayday,
         next.holdbackDays,
+        next.frequency === "semi-monthly" ? draftMonthDays(next) : null,
       ),
     onSuccess: (res) => {
       if (res.success) {
@@ -66,12 +87,17 @@ export default function PayPeriodSettings({
     },
   });
 
-  const valid = isValidPayPeriodInput(draft);
+  const semiMonthly = draft.frequency === "semi-monthly";
+  const monthDays = draftMonthDays(draft);
+  const valid = isValidPayPeriodInput({ ...draft, monthDays });
   const hasChanged =
     draft.enabled !== saved.enabled ||
     draft.frequency !== saved.frequency ||
     draft.anchorPayday !== saved.anchorPayday ||
-    draft.holdbackDays !== saved.holdbackDays;
+    draft.holdbackDays !== saved.holdbackDays ||
+    (semiMonthly &&
+      (monthDays?.[0] !== saved.firstMonthDay ||
+        monthDays?.[1] !== saved.secondMonthDay));
 
   const preview = valid
     ? listPayPeriods(
@@ -81,6 +107,8 @@ export default function PayPeriodSettings({
           frequency: draft.frequency,
           anchor_payday: draft.anchorPayday,
           holdback_days: draft.holdbackDays,
+          first_month_day: monthDays?.[0] ?? null,
+          second_month_day: monthDays?.[1] ?? null,
         },
         new Date(),
         0,
@@ -144,27 +172,63 @@ export default function PayPeriodSettings({
               >
                 <option value="weekly">Every week</option>
                 <option value="bi-weekly">Every 2 weeks</option>
+                <option value="semi-monthly">
+                  Twice a month (e.g. 1st and 15th)
+                </option>
               </select>
             </div>
 
-            <div className="space-y-1">
-              <label
-                className="font-medium text-sm"
-                htmlFor="pay-period-anchor"
-              >
-                A payday
-              </label>
-              <input
-                className="h-12 w-full rounded-xl border-2 border-zinc-200 bg-white px-4 dark:border-zinc-800 dark:bg-zinc-950"
-                id="pay-period-anchor"
-                onChange={(e) => update({ anchorPayday: e.target.value })}
-                type="date"
-                value={draft.anchorPayday}
-              />
-              <p className="text-muted-foreground text-sm">
-                Any past or upcoming payday; the rest repeat from it.
-              </p>
-            </div>
+            {semiMonthly ? (
+              <fieldset className="space-y-1">
+                <legend className="font-medium text-sm">Paydays</legend>
+                <div className="flex items-center gap-3">
+                  {(["firstMonthDay", "secondMonthDay"] as const).map(
+                    (key, i) => (
+                      <select
+                        aria-label={i === 0 ? "First payday" : "Second payday"}
+                        className="h-12 w-full rounded-xl border-2 border-zinc-200 bg-white px-4 dark:border-zinc-800 dark:bg-zinc-950"
+                        key={key}
+                        onChange={(e) =>
+                          update({ [key]: Number(e.target.value) })
+                        }
+                        value={draft[key]}
+                      >
+                        {MONTH_DAY_OPTIONS.map((day) => (
+                          <option key={day} value={day}>
+                            {day === LAST_DAY_OF_MONTH
+                              ? "Last day"
+                              : describeMonthDay(day)}
+                          </option>
+                        ))}
+                      </select>
+                    ),
+                  )}
+                </div>
+                <p className="text-muted-foreground text-sm">
+                  Paid on these two days every month. A day past the end of a
+                  short month falls on its last day.
+                </p>
+              </fieldset>
+            ) : (
+              <div className="space-y-1">
+                <label
+                  className="font-medium text-sm"
+                  htmlFor="pay-period-anchor"
+                >
+                  A payday
+                </label>
+                <input
+                  className="h-12 w-full rounded-xl border-2 border-zinc-200 bg-white px-4 dark:border-zinc-800 dark:bg-zinc-950"
+                  id="pay-period-anchor"
+                  onChange={(e) => update({ anchorPayday: e.target.value })}
+                  type="date"
+                  value={draft.anchorPayday}
+                />
+                <p className="text-muted-foreground text-sm">
+                  Any past or upcoming payday; the rest repeat from it.
+                </p>
+              </div>
+            )}
 
             <div className="space-y-1">
               <label
@@ -210,7 +274,9 @@ export default function PayPeriodSettings({
               </div>
             ) : (
               <p className="text-red-600 text-sm dark:text-red-400">
-                Pick a payday to see your pay periods.
+                {semiMonthly
+                  ? "Pick two different paydays to see your pay periods."
+                  : "Pick a payday to see your pay periods."}
               </p>
             )}
           </div>
@@ -229,6 +295,12 @@ export default function PayPeriodSettings({
                   frequency: draft.frequency,
                   anchor_payday: draft.anchorPayday,
                   holdback_days: draft.holdbackDays,
+                  first_month_day: semiMonthly
+                    ? (monthDays?.[0] ?? null)
+                    : null,
+                  second_month_day: semiMonthly
+                    ? (monthDays?.[1] ?? null)
+                    : null,
                 });
               }
               await mutate(draft);
