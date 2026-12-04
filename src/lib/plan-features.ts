@@ -50,7 +50,11 @@ export async function orgHasPlanFeature(
 ): Promise<boolean> {
   try {
     return await orgHasPlanFeatureStrict(orgId, slug);
-  } catch {
+  } catch (error) {
+    console.warn(
+      `[Plan features] Couldn't check "${slug}" for ${orgId}; treating as no:`,
+      error,
+    );
     return false;
   }
 }
