@@ -62,6 +62,40 @@ describe("ScheduleCalendar", () => {
     ).toBeNull();
   });
 
+  it("says Google Calendar isn't syncing when access is missing", async () => {
+    renderWithClient(
+      <ScheduleCalendar
+        googleConnectedPromise={resolved(false)}
+        upcoming={upcoming}
+      />,
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Google Calendar isn't syncing",
+    );
+  });
+
+  it("doesn't warn about syncing while connected", async () => {
+    renderWithClient(
+      <ScheduleCalendar
+        googleConnectedPromise={resolved(true)}
+        upcoming={upcoming}
+      />,
+    );
+    await screen.findByRole("button", { name: "Disconnect Google Calendar" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("doesn't warn about syncing with no shifts of your own", async () => {
+    renderWithClient(
+      <ScheduleCalendar
+        googleConnectedPromise={resolved(false)}
+        upcoming={[{ id: 2, user_id: "someone_else" }]}
+      />,
+    );
+    await screen.findByRole("button", { name: "No upcoming shifts to add" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("disconnects after confirming", async () => {
     mocks.disconnect.mockResolvedValue({ status: "ok", removed: 2 });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);

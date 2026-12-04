@@ -69,14 +69,44 @@ function GoogleCalendarControls({
   connectedPromise?: Promise<boolean>;
 }) {
   return (
-    <div className="flex flex-wrap items-start gap-2">
-      <AddAllButton shiftIds={shiftIds} />
-      {connectedPromise && (
+    <>
+      {connectedPromise && shiftIds.length > 0 && (
         <Suspense fallback={null}>
-          <DisconnectButton connectedPromise={connectedPromise} />
+          <NotSyncingNote connectedPromise={connectedPromise} />
         </Suspense>
       )}
-    </div>
+      <div className="flex flex-wrap items-start gap-2">
+        <AddAllButton shiftIds={shiftIds} />
+        {connectedPromise && (
+          <Suspense fallback={null}>
+            <DisconnectButton connectedPromise={connectedPromise} />
+          </Suspense>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Says so when Clock Out can't reach the viewer's Google Calendar (never
+ * connected, or the access was lost, as when signing in with Google again
+ * replaces the calendar permission). Without it, new weeks of a repeating
+ * shift silently stop showing up there.
+ */
+function NotSyncingNote({
+  connectedPromise,
+}: {
+  connectedPromise: Promise<boolean>;
+}) {
+  if (use(connectedPromise)) return null;
+  return (
+    <p
+      className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-amber-800 text-sm dark:bg-amber-950 dark:text-amber-200"
+      role="status"
+    >
+      Google Calendar isn't syncing, so new and changed shifts won't show up
+      there. Add your shifts below to allow access again.
+    </p>
   );
 }
 
