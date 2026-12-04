@@ -36,6 +36,8 @@ export type GoogleCalendarFailure =
   | "reconnect"
   /** The Calendar API isn't turned on for the app's Google Cloud project. */
   | "api_disabled"
+  /** Google's rate limit, still hit after backing off. */
+  | "rate_limited"
   | "failed";
 
 export type GoogleCalendarWrite =
@@ -54,6 +56,38 @@ const eventBody = (event: CalendarShiftEvent, id: string) => ({
   status: "confirmed",
 });
 
+const RATE_LIMIT_REASON =
+  /rateLimitExceeded|userRateLimitExceeded|quotaExceeded/;
+
+/**
+ * Waits before each retry of a rate-limited request, as Google asks
+ * (exponential backoff). Tests swap these for zero.
+ */
+export const RATE_LIMIT_RETRY_MS = [1_000, 2_000, 4_000];
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function isRateLimited(res: Response) {
+  if (res.status === 429) return true;
+  if (res.status !== 403) return false;
+  const body = await res
+    .clone()
+    .text()
+    .catch(() => "");
+  return RATE_LIMIT_REASON.test(body);
+}
+
+/** A Calendar API request, retried with backoff while Google rate-limits it. */
+async function calendarFetch(url: string, init: RequestInit) {
+  let res = await fetch(url, init);
+  for (const delay of RATE_LIMIT_RETRY_MS) {
+    if (!(await isRateLimited(res))) return res;
+    await sleep(delay);
+    res = await fetch(url, init);
+  }
+  return res;
+}
+
 async function failureFor(res: Response): Promise<GoogleCalendarFailure> {
   const body = await res.text().catch(() => "");
   // Google's own reason, so a failed write can be told apart in the logs.
@@ -61,7 +95,9 @@ async function failureFor(res: Response): Promise<GoogleCalendarFailure> {
     `[Google Calendar] Google answered ${res.status}: ${body.slice(0, 500)}`,
   );
   if (res.status === 401) return "reconnect";
+  if (res.status === 429) return "rate_limited";
   if (res.status === 403) {
+    if (RATE_LIMIT_REASON.test(body)) return "rate_limited";
     if (/accessNotConfigured|SERVICE_DISABLED/.test(body)) {
       return "api_disabled";
     }
@@ -82,14 +118,18 @@ export async function writeGoogleCalendarEvent(
   };
   const body = JSON.stringify(eventBody(event, id));
 
-  const created = await fetch(EVENTS_URL, { method: "POST", headers, body });
+  const created = await calendarFetch(EVENTS_URL, {
+    method: "POST",
+    headers,
+    body,
+  });
   if (created.ok) return { ok: true, outcome: "added" };
   // 409: an event with this id exists (even one the user deleted).
   if (created.status !== 409) {
     return { ok: false, failure: await failureFor(created) };
   }
 
-  const updated = await fetch(`${EVENTS_URL}/${id}`, {
+  const updated = await calendarFetch(`${EVENTS_URL}/${id}`, {
     method: "PUT",
     headers,
     body,
