@@ -101,10 +101,21 @@ export async function googleCalendarToken(
   const client = await clerkClient();
   const tokens = await client.users
     .getUserOauthAccessToken(userId, "google")
-    .catch(() => null);
+    .catch((error) => {
+      console.warn(
+        `[Google Calendar] Couldn't get a Google token for ${userId}:`,
+        error,
+      );
+      return null;
+    });
   const token = tokens?.data.find((t) =>
     t.scopes?.includes(GOOGLE_CALENDAR_SCOPE),
   );
+  if (tokens && !token) {
+    console.warn(
+      `[Google Calendar] ${userId} has no Google token with calendar access (${tokens.data.length} Google tokens)`,
+    );
+  }
   return token?.token ?? null;
 }
 

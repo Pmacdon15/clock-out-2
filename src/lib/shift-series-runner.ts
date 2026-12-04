@@ -33,6 +33,9 @@ export async function fillShiftSeries(
 ): Promise<SeriesFill> {
   const result: SeriesFill = { created: [], skipped: [] };
   const due = dueSeriesOccurrences(series, now);
+  console.info(
+    `[Repeating shifts] Series ${series.id}: first ${series.first_start}, next week ${series.next_index}, due up to week ${due.nextIndex} (${due.occurrences.length} to make)`,
+  );
   if (due.nextIndex === series.next_index) return result;
   if (
     !(await dbClaimShiftSeriesWeeks(
@@ -41,6 +44,9 @@ export async function fillShiftSeries(
       due.nextIndex,
     ))
   ) {
+    console.warn(
+      `[Repeating shifts] Series ${series.id}: weeks ${series.next_index}-${due.nextIndex} already claimed by another run`,
+    );
     return result;
   }
 
@@ -95,6 +101,11 @@ export async function fillShiftSeries(
       result.skipped.push({ shiftStart, reason: "Failed to create shift" });
     }
   }
+  for (const skip of result.skipped) {
+    console.info(
+      `[Repeating shifts] Series ${series.id}: skipped ${skip.shiftStart}: ${skip.reason}`,
+    );
+  }
   return result;
 }
 
@@ -126,6 +137,7 @@ export async function runShiftSeries(
 ): Promise<SeriesRunResult> {
   const result: SeriesRunResult = { series: 0, created: 0, ended: 0 };
   const all = await dbGetActiveShiftSeries();
+  console.info(`[Repeating shifts] ${all.length} active series`);
   const byOrg = new Map<string, ShiftSeries[]>();
   for (const series of all) {
     byOrg.set(series.org_id, [...(byOrg.get(series.org_id) ?? []), series]);
@@ -133,14 +145,25 @@ export async function runShiftSeries(
 
   for (const [orgId, list] of byOrg) {
     try {
-      if (!(await orgHasPlanFeature(orgId, SCHEDULING_FEATURE))) continue;
+      if (!(await orgHasPlanFeature(orgId, SCHEDULING_FEATURE))) {
+        console.warn(
+          `[Repeating shifts] Org ${orgId}: plan has no Scheduling, skipped ${list.length} series`,
+        );
+        continue;
+      }
       const memberIds = new Set(
         (await loadOrgMembers(orgId)).map((m) => m.userId),
+      );
+      console.info(
+        `[Repeating shifts] Org ${orgId}: ${list.length} series, ${memberIds.size} members`,
       );
       const created: ScheduledShift[] = [];
       for (const series of list) {
         result.series += 1;
         if (!memberIds.has(series.user_id)) {
+          console.warn(
+            `[Repeating shifts] Series ${series.id}: member ${series.user_id} not in org ${orgId}, ending it`,
+          );
           if (await dbEndShiftSeries(series.id, orgId)) result.ended += 1;
           continue;
         }
@@ -155,5 +178,6 @@ export async function runShiftSeries(
       console.error(`[Repeating shifts] Failed for org ${orgId}:`, error);
     }
   }
+  console.info(`[Repeating shifts] Done: ${JSON.stringify(result)}`);
   return result;
 }
