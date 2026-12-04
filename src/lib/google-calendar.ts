@@ -55,9 +55,13 @@ const eventBody = (event: CalendarShiftEvent, id: string) => ({
 });
 
 async function failureFor(res: Response): Promise<GoogleCalendarFailure> {
+  const body = await res.text().catch(() => "");
+  // Google's own reason, so a failed write can be told apart in the logs.
+  console.warn(
+    `[Google Calendar] Google answered ${res.status}: ${body.slice(0, 500)}`,
+  );
   if (res.status === 401) return "reconnect";
   if (res.status === 403) {
-    const body = await res.text().catch(() => "");
     if (/accessNotConfigured|SERVICE_DISABLED/.test(body)) {
       return "api_disabled";
     }
