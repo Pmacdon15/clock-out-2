@@ -85,7 +85,10 @@ export async function addShiftsToGoogleCalendarAction(
       token,
       shiftToCalendarEvent(shift, names.get(shift.user_id), orgName),
       googleShiftEventId(shift),
-    ).catch(() => ({ ok: false as const, failure: "failed" as const }));
+    ).catch((error) => {
+      console.error("[Google Calendar] Couldn't reach Google:", error);
+      return { ok: false as const, failure: "failed" as const };
+    });
     if (!write.ok) {
       if (write.failure === "reconnect") return { status: "connect" };
       console.error("[Google Calendar] Write failed:", write.failure);
