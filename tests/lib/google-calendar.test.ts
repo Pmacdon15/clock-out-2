@@ -159,6 +159,14 @@ describe("writeGoogleCalendarEvent", () => {
     expect(fetch).toHaveBeenCalledTimes(1 + RATE_LIMIT_RETRY_MS.length);
   });
 
+  it("reports a 429 that outlasts the retries", async () => {
+    stubFetch(res(429), res(429), res(429), res(429));
+    expect(await writeGoogleCalendarEvent("tok", event, "x")).toEqual({
+      ok: false,
+      failure: "rate_limited",
+    });
+  });
+
   it("doesn't retry other refusals", async () => {
     const fetch = stubFetch(res(403, '{"reason":"insufficientPermissions"}'));
     await writeGoogleCalendarEvent("tok", event, "x");
@@ -168,11 +176,16 @@ describe("writeGoogleCalendarEvent", () => {
   it("treats an unreadable 403 body as a plain failure", async () => {
     const broken = res(403);
     vi.spyOn(broken, "text").mockRejectedValue(new Error("boom"));
-    stubFetch(broken);
+    // The rate-limit check reads a copy of the body; that read fails too.
+    const copy = res(403);
+    vi.spyOn(copy, "text").mockRejectedValue(new Error("boom"));
+    vi.spyOn(broken, "clone").mockReturnValue(copy);
+    const fetch = stubFetch(broken);
     expect(await writeGoogleCalendarEvent("tok", event, "x")).toEqual({
       ok: false,
       failure: "failed",
     });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 
