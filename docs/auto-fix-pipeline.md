@@ -9,17 +9,17 @@ PR** with signed commits → **you** review and merge. Nothing merges by itself.
 
 ## Already done
 
-| What | Where |
-| --- | --- |
-| Sentry SDK, errors only, no personal data, off without a DSN | `src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/lib/sentry.ts`, `src/app/global-error.tsx` |
-| Source-map upload during the Vercel build (when `SENTRY_AUTH_TOKEN` is set) | `next.config.ts` (`org: landscapefriend`, `project: clock-out`) |
-| Browser events go through the same-origin `/monitoring` tunnel, so the CSP and ad blockers don't block them. It isn't a signed-in route, so the proxy lets it through. | `src/lib/sentry.ts` |
-| The GitHub Action. It starts when an issue gets the `claude` label, or when an owner or collaborator comments `@claude`. It commits through GitHub's API so commits are **signed** (master requires that). | `.github/workflows/claude.yml` |
-| Sentry project **`clock-out`** in org `landscapefriend` | sentry.io |
-| Vercel `NEXT_PUBLIC_SENTRY_DSN` (Production and Preview) | Vercel project `clock-out` |
-| GitHub label **`claude`** | repo labels |
-| Sentry alert **"clock-out: new production error → Linear (Claude auto-fix)"**, created **disabled** (see step 3) | Sentry → Alerts |
-| Linear workspace label `claude` (shared with pats-pretrips) | Linear |
+| What                                                                                                                                                                                                       | Where                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Sentry SDK, errors only, no personal data, off without a DSN                                                                                                                                               | `src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/lib/sentry.ts`, `src/app/global-error.tsx` |
+| Source-map upload during the Vercel build (when `SENTRY_AUTH_TOKEN` is set)                                                                                                                                | `next.config.ts` (`org: landscapefriend`, `project: clock-out`)                                            |
+| Browser events go through the same-origin `/monitoring` tunnel, so the CSP and ad blockers don't block them. It isn't a signed-in route, so the proxy lets it through.                                     | `src/lib/sentry.ts`                                                                                        |
+| The GitHub Action. It starts when an issue gets the `claude` label, or when an owner or collaborator comments `@claude`. It commits through GitHub's API so commits are **signed** (master requires that). | `.github/workflows/claude.yml`                                                                             |
+| Sentry project **`clock-out`** in org `landscapefriend`                                                                                                                                                    | sentry.io                                                                                                  |
+| Vercel `NEXT_PUBLIC_SENTRY_DSN` (Production and Preview)                                                                                                                                                   | Vercel project `clock-out`                                                                                 |
+| GitHub label **`claude`**                                                                                                                                                                                  | repo labels                                                                                                |
+| Sentry alert **"clock-out: new production error → Linear (Claude auto-fix)"**, created **disabled** (see step 3)                                                                                           | Sentry → Alerts                                                                                            |
+| Linear workspace label `claude` (shared with pats-pretrips)                                                                                                                                                | Linear                                                                                                     |
 
 ## What you still need to do
 
@@ -36,7 +36,7 @@ PR** with signed commits → **you** review and merge. Nothing merges by itself.
    pats-pretrips. If clock-out errors went there, Claude would try to fix them
    in the wrong repo.
    - Linear → Settings → Teams → **Create team**, e.g. "Clock Out" (key `CLK`).
-   - Open the Sentry alert above → **Edit** → in *Create a Linear issue*, set
+   - Open the Sentry alert above → **Edit** → in _Create a Linear issue_, set
      Team = **Clock Out** and keep Label = `claude` → **Save** → **Enable**.
 
 4. **Linear ↔ GitHub issue sync.** Linear → Settings → Integrations → GitHub:
@@ -61,22 +61,29 @@ PR** with signed commits → **you** review and merge. Nothing merges by itself.
    then add the `claude` label. A **Claude Code** run should start in the
    Actions tab and open a draft PR from `claude/issue-<n>` starting with
    `Closes #<n>`.
-2. **The whole pipeline:** once the alert is enabled and production is
-   redeployed, sign in on the live site, open the DevTools console and run
-   `setTimeout(() => { throw new Error('Sentry pipeline test') })`. You
-   should see a Sentry issue, then a Linear issue in Clock Out, then a GitHub
-   issue with `claude`, then a Claude run. Close the test PR and issue, and
-   **Resolve** the Sentry issue.
+2. **The whole pipeline, from the test page:** go to
+   **`/pipeline-test`** on the live site, signed in, and click **Send test
+   error**. Each click sends a _new_ Sentry issue with its own ID, so the
+   alert fires again every time. Use this whenever you want to re-run the
+   pipeline.
+   - The first time, the page shows your Clerk user ID and says it isn't
+     allowed. In Vercel, add **`PIPELINE_TEST_USER_IDS`** = that ID (comma
+     separate several) for Production, then **Redeploy**. Nobody else can
+     send test errors, so strangers can't start Claude runs.
+   - You should then see a Sentry issue `Pipeline test <id>`, a Linear issue
+     in Clock Out, a GitHub issue with `claude`, a **Claude Code** run, and a
+     draft PR that adds `- <id>` to `docs/pipeline-test-log.md`.
+   - Close (or merge) that PR, and **Resolve** the Sentry issue.
 
 ## If something goes wrong
 
-| Symptom | Fix |
-| --- | --- |
-| `Workflow initiated by non-human actor: …` | Add that bot name to `allowed_bots:` in `claude.yml` (`linear-code,linear` are allowed already). |
-| PR can't merge: "Commits must have verified signatures" | `use_commit_signing: true` is set. For an older PR, use **Squash and merge**. |
-| No run after changing the workflow | It runs from `master`. Merge first, then remove and re-add the label. |
-| Vercel build `CssSyntaxError … SENTRY_TUNNEL` | `turbopackFileSystemCacheForBuild: false` is set. One-off: redeploy without the build cache. |
-| Nothing in Sentry | DSN variable set for Production, and production redeployed after it. |
+| Symptom                                                 | Fix                                                                                              |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `Workflow initiated by non-human actor: …`              | Add that bot name to `allowed_bots:` in `claude.yml` (`linear-code,linear` are allowed already). |
+| PR can't merge: "Commits must have verified signatures" | `use_commit_signing: true` is set. For an older PR, use **Squash and merge**.                    |
+| No run after changing the workflow                      | It runs from `master`. Merge first, then remove and re-add the label.                            |
+| Vercel build `CssSyntaxError … SENTRY_TUNNEL`           | `turbopackFileSystemCacheForBuild: false` is set. One-off: redeploy without the build cache.     |
+| Nothing in Sentry                                       | DSN variable set for Production, and production redeployed after it.                             |
 
 To pause the pipeline, **Disable** the Sentry alert. Errors still collect in
 Sentry.

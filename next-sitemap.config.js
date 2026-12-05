@@ -19,6 +19,8 @@ module.exports = {
   exclude: [
     // `/welcome` is what `/` serves signed-out visitors; `/` is canonical.
     "/welcome",
+    // Sends a test error for the auto-fix pipeline; not for search engines.
+    "/pipeline-test",
     ...SIGNED_IN.flatMap((path) => [path, `${path}/*`]),
     "/api/*",
     "/.well-known/*",
