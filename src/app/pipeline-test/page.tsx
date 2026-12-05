@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 
 /**
  * Sends a fake production error to test the Sentry → Linear → GitHub →
- * Claude auto-fix pipeline (docs/auto-fix-pipeline.md). Only users listed in
- * PIPELINE_TEST_USER_IDS can send one; the server action checks.
+ * Claude auto-fix pipeline (docs/auto-fix-pipeline.md). Only users whose verified
+ * email is in PIPELINE_TEST_EMAILS can send one; the server action checks.
  */
 export default function PipelineTestPage() {
   return (
