@@ -1,17 +1,17 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
+import { currentUser } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
 
 /**
- * Clerk user IDs allowed to send a test error, from the comma-separated
- * PIPELINE_TEST_USER_IDS env var. Each test error starts a Claude Code run,
+ * Emails allowed to send a test error, from the comma-separated
+ * PIPELINE_TEST_EMAILS env var. Each test error starts a Claude Code run,
  * so nobody else may send one.
  */
-function allowedUserIds() {
-  return (process.env.PIPELINE_TEST_USER_IDS ?? "")
+function allowedEmails() {
+  return (process.env.PIPELINE_TEST_EMAILS ?? "")
     .split(",")
-    .map((id) => id.trim())
+    .map((email) => email.trim().toLowerCase())
     .filter(Boolean);
 }
 
@@ -22,14 +22,22 @@ function allowedUserIds() {
  * again: Sentry → Linear → GitHub → Claude → draft PR.
  */
 export async function sendPipelineTestErrorAction() {
-  const { userId } = await auth();
-  if (!userId) {
+  const user = await currentUser();
+  if (!user) {
     return { success: false as const, error: "Sign in first." };
   }
-  if (!allowedUserIds().includes(userId)) {
+  // Only verified addresses count, so nobody can claim an allowed email.
+  const allowed = allowedEmails();
+  const permitted = user.emailAddresses.some(
+    (address) =>
+      address.verification?.status === "verified" &&
+      allowed.includes(address.emailAddress.toLowerCase()),
+  );
+  if (!permitted) {
     return {
       success: false as const,
-      error: `Your user ID (${userId}) isn't in PIPELINE_TEST_USER_IDS. Add it in Vercel and redeploy.`,
+      error:
+        "Your verified email isn't in PIPELINE_TEST_EMAILS. Add it in Vercel and redeploy.",
     };
   }
 

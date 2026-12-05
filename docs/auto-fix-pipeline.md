@@ -66,10 +66,9 @@ PR** with signed commits → **you** review and merge. Nothing merges by itself.
    error**. Each click sends a _new_ Sentry issue with its own ID, so the
    alert fires again every time. Use this whenever you want to re-run the
    pipeline.
-   - The first time, the page shows your Clerk user ID and says it isn't
-     allowed. In Vercel, add **`PIPELINE_TEST_USER_IDS`** = that ID (comma
-     separate several) for Production, then **Redeploy**. Nobody else can
-     send test errors, so strangers can't start Claude runs.
+   - Only verified emails listed in **`PIPELINE_TEST_EMAILS`** (Vercel,
+     Production; comma separate several) can send one, so strangers can't
+     start Claude runs. Yours is already set. After changing it, redeploy.
    - You should then see a Sentry issue `Pipeline test <id>`, a Linear issue
      in Clock Out, a GitHub issue with `claude`, a **Claude Code** run, and a
      draft PR that adds `- <id>` to `docs/pipeline-test-log.md`.
