@@ -16,9 +16,14 @@ import {
   googleCalendarToken,
   googleShiftEventId,
   mirrorShiftToGoogleCalendar,
+  RATE_LIMIT_RETRY_MS,
   revokeGoogleToken,
   writeGoogleCalendarEvent,
 } from "@/lib/google-calendar";
+
+// No real waiting between rate-limit retries.
+RATE_LIMIT_RETRY_MS.splice(0, RATE_LIMIT_RETRY_MS.length, 0, 0, 0);
+
 import { GOOGLE_CALENDAR_SCOPE } from "@/lib/google-calendar-scope";
 
 const event = {
@@ -107,7 +112,6 @@ describe("writeGoogleCalendarEvent", () => {
     [res(403, '{"reason":"insufficientPermissions"}'), "reconnect"],
     [res(403, '{"reason":"accessNotConfigured"}'), "api_disabled"],
     [res(403, "SERVICE_DISABLED"), "api_disabled"],
-    [res(403, "rateLimitExceeded"), "failed"],
     [res(400), "failed"],
   ])("maps an error response to %#", async (response, failure) => {
     stubFetch(response);
@@ -117,14 +121,71 @@ describe("writeGoogleCalendarEvent", () => {
     });
   });
 
+  const rateLimited = () =>
+    res(
+      403,
+      '{"error":{"errors":[{"domain":"usageLimits","reason":"rateLimitExceeded"}],"code":403}}',
+    );
+
+  it("retries a rate-limited write until Google accepts it", async () => {
+    const fetch = stubFetch(rateLimited(), res(429), res(200));
+    expect(await writeGoogleCalendarEvent("tok", event, "x")).toEqual({
+      ok: true,
+      outcome: "added",
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries a rate-limited update too", async () => {
+    const fetch = stubFetch(res(409), rateLimited(), res(200));
+    expect(await writeGoogleCalendarEvent("tok", event, "x")).toEqual({
+      ok: true,
+      outcome: "updated",
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("reports a rate limit that outlasts the retries", async () => {
+    const fetch = stubFetch(
+      rateLimited(),
+      rateLimited(),
+      res(429),
+      rateLimited(),
+    );
+    expect(await writeGoogleCalendarEvent("tok", event, "x")).toEqual({
+      ok: false,
+      failure: "rate_limited",
+    });
+    expect(fetch).toHaveBeenCalledTimes(1 + RATE_LIMIT_RETRY_MS.length);
+  });
+
+  it("reports a 429 that outlasts the retries", async () => {
+    stubFetch(res(429), res(429), res(429), res(429));
+    expect(await writeGoogleCalendarEvent("tok", event, "x")).toEqual({
+      ok: false,
+      failure: "rate_limited",
+    });
+  });
+
+  it("doesn't retry other refusals", async () => {
+    const fetch = stubFetch(res(403, '{"reason":"insufficientPermissions"}'));
+    await writeGoogleCalendarEvent("tok", event, "x");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("treats an unreadable 403 body as a plain failure", async () => {
     const broken = res(403);
     vi.spyOn(broken, "text").mockRejectedValue(new Error("boom"));
-    stubFetch(broken);
+    // The rate-limit check reads a copy of the body; that read fails too.
+    const copy = res(403);
+    vi.spyOn(copy, "text").mockRejectedValue(new Error("boom"));
+    vi.spyOn(broken, "clone").mockReturnValue(copy);
+    const fetch = stubFetch(broken);
     expect(await writeGoogleCalendarEvent("tok", event, "x")).toEqual({
       ok: false,
       failure: "failed",
     });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 

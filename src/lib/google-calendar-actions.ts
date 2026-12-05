@@ -29,6 +29,8 @@ const FAILURE_MESSAGES: Record<GoogleCalendarFailure, string> = {
   reconnect: "Google Calendar access expired. Allow access again.",
   api_disabled:
     "Google Calendar isn't set up for Clock Out yet. Ask your admin to turn on the Google Calendar API.",
+  rate_limited:
+    "Google Calendar is limiting requests right now. Try again in a few minutes.",
   failed: "Google Calendar didn't accept the shift. Try again.",
 };
 
