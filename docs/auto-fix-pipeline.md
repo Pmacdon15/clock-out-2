@@ -61,18 +61,15 @@ PR** with signed commits → **you** review and merge. Nothing merges by itself.
    then add the `claude` label. A **Claude Code** run should start in the
    Actions tab and open a draft PR from `claude/issue-<n>` starting with
    `Closes #<n>`.
-2. **The whole pipeline, from the test page:** go to
-   **`/pipeline-test`** on the live site, signed in, and click **Send test
-   error**. Each click sends a _new_ Sentry issue with its own ID, so the
-   alert fires again every time. Use this whenever you want to re-run the
-   pipeline.
-   - Only verified emails listed in **`PIPELINE_TEST_EMAILS`** (Vercel,
-     Production; comma separate several) can send one, so strangers can't
-     start Claude runs. Yours is already set. After changing it, redeploy.
-   - You should then see a Sentry issue `Pipeline test <id>`, a Linear issue
-     in Clock Out, a GitHub issue with `claude`, a **Claude Code** run, and a
-     draft PR that adds `- <id>` to `docs/pipeline-test-log.md`.
-   - Close (or merge) that PR, and **Resolve** the Sentry issue.
+2. **The whole pipeline:** the alert only fires for a _new_ Sentry issue, so
+   use a message you haven't used before. Sign in on the live site, open the
+   DevTools console and run, changing the number each time:
+   `setTimeout(() => { throw new Error('Pipeline test 2: nothing to fix, close this issue') })`.
+   You should see a Sentry issue, a Linear issue in Clockout, a GitHub issue
+   with `claude`, then a **Claude Code** run. With nothing to fix, Claude
+   may reply on the issue instead of opening a PR. Close the issue and any
+   PR, and **Resolve** the Sentry issue. (This was first tested on
+   2026-12-05 with a temporary `/pipeline-test` page: #197 → PR #198.)
 
 ## If something goes wrong
 
