@@ -3,10 +3,12 @@ import {
   autoGranularity,
   bucketStart,
   failedJob,
+  granularityForTimeframe,
   type Job,
   jobChartRows,
   jobSelectionParam,
   MAX_JOB_SELECTION,
+  nextBucket,
   parseJobSelection,
   selectJobs,
   summarizeJob,
@@ -142,6 +144,39 @@ describe("autoGranularity", () => {
     expect(
       autoGranularity([at("2026-01-01T09:00:00Z"), at("2026-12-30T09:00:00Z")]),
     ).toBe("month");
+    expect(
+      autoGranularity([at("2020-01-01T09:00:00Z"), at("2026-12-30T09:00:00Z")]),
+    ).toBe("year");
+  });
+});
+
+describe("granularityForTimeframe", () => {
+  const span = [
+    { clockIn: "2026-01-01T09:00:00Z" },
+    { clockIn: "2026-12-30T09:00:00Z" },
+  ];
+  it("shows days of a week, month or pay period and months of a year", () => {
+    expect(granularityForTimeframe("week", span)).toBe("day");
+    expect(granularityForTimeframe("month", span)).toBe("day");
+    expect(granularityForTimeframe("pay-period", span)).toBe("day");
+    expect(granularityForTimeframe("year", [])).toBe("month");
+  });
+  it("falls back to the span of the shifts otherwise", () => {
+    expect(granularityForTimeframe("all", span)).toBe("month");
+    expect(granularityForTimeframe("custom", [])).toBe("day");
+  });
+});
+
+describe("nextBucket", () => {
+  it("steps a day, a week, a month or a year", () => {
+    const d = new Date(2026, 0, 31);
+    expect(nextBucket(d, "day")).toEqual(new Date(2026, 1, 1));
+    expect(nextBucket(d, "week")).toEqual(new Date(2026, 1, 7));
+    expect(nextBucket(new Date(2026, 0, 1), "month")).toEqual(
+      new Date(2026, 1, 1),
+    );
+    expect(nextBucket(d, "year")).toEqual(new Date(2027, 0, 31));
+    expect(d).toEqual(new Date(2026, 0, 31));
   });
 });
 
@@ -155,6 +190,38 @@ describe("bucketStart", () => {
     );
     expect(bucketStart(d, "month")).toEqual(new Date(2026, 2, 1));
     expect(bucketStart(d, "year")).toEqual(new Date(2026, 0, 1));
+  });
+});
+
+describe("jobChartRows with a range", () => {
+  it("adds an empty row for every bucket in the range", () => {
+    const rows = jobChartRows(
+      [
+        {
+          userId: "a",
+          clockIn: new Date(2026, 2, 5, 9).toISOString(),
+          hours: 3,
+        },
+      ],
+      ["a"],
+      "month",
+      { start: new Date(2026, 0, 1), end: new Date(2026, 11, 31, 23, 59) },
+    );
+    expect(rows).toHaveLength(12);
+    expect(rows[0]).toEqual({
+      start: new Date(2026, 0, 1).getTime(),
+      total: 0,
+      a: 0,
+    });
+    expect(rows[2]).toMatchObject({ total: 3, a: 3 });
+  });
+
+  it("stops filling after a few hundred buckets", () => {
+    const rows = jobChartRows([], [], "day", {
+      start: new Date(2020, 0, 1),
+      end: new Date(2026, 0, 1),
+    });
+    expect(rows).toHaveLength(400);
   });
 });
 

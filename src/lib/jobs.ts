@@ -167,8 +167,36 @@ export function autoGranularity(
   const days = (max - min) / DAY_MS;
   if (days <= 31) return "day";
   if (days <= 120) return "week";
-  return "month";
+  if (days <= 3 * 366) return "month";
+  return "year";
 }
+
+/**
+ * How the Jobs charts group a timeframe: a week or a month shows each day,
+ * a year each month. Other ranges fall back to the span of the shifts.
+ */
+export function granularityForTimeframe(
+  timeframe: string,
+  entries: { clockIn: string }[],
+): ChartGranularity {
+  if (timeframe === "week" || timeframe === "month") return "day";
+  if (timeframe === "pay-period") return "day";
+  if (timeframe === "year") return "month";
+  return autoGranularity(entries);
+}
+
+/** The start of the bucket after the one starting at `d`. */
+export function nextBucket(d: Date, granularity: ChartGranularity): Date {
+  const out = new Date(d);
+  if (granularity === "day") out.setDate(out.getDate() + 1);
+  else if (granularity === "week") out.setDate(out.getDate() + 7);
+  else if (granularity === "month") out.setMonth(out.getMonth() + 1);
+  else out.setFullYear(out.getFullYear() + 1);
+  return out;
+}
+
+/** Upper bound on empty buckets a chart fills in, whatever the range. */
+const MAX_BUCKETS = 400;
 
 /** Start of the local day, Monday-based week, month or year containing `d`. */
 export function bucketStart(d: Date, granularity: ChartGranularity): Date {
@@ -195,22 +223,37 @@ export type JobChartRow = {
 
 /**
  * Groups a job's shifts into chart rows, oldest first, with one column per
- * member. Uses the runtime's local time zone, so call it in the browser.
+ * member. With a `range`, every bucket in it gets a row, empty or not, so a
+ * year shows all twelve months. Uses the runtime's local time zone, so call
+ * it in the browser.
  */
 export function jobChartRows(
   entries: Pick<JobEntryRow, "userId" | "clockIn" | "hours">[],
   memberIds: string[],
   granularity: ChartGranularity,
+  range?: { start: Date; end: Date },
 ): JobChartRow[] {
   const buckets = new Map<number, JobChartRow>();
-  for (const entry of entries) {
-    const start = bucketStart(new Date(entry.clockIn), granularity).getTime();
+  const rowAt = (start: number) => {
     let row = buckets.get(start);
     if (!row) {
       row = { start, total: 0 };
       for (const id of memberIds) row[id] = 0;
       buckets.set(start, row);
     }
+    return row;
+  };
+  if (range) {
+    let d = bucketStart(range.start, granularity);
+    for (let i = 0; d <= range.end && i < MAX_BUCKETS; i++) {
+      rowAt(d.getTime());
+      d = nextBucket(d, granularity);
+    }
+  }
+  for (const entry of entries) {
+    const row = rowAt(
+      bucketStart(new Date(entry.clockIn), granularity).getTime(),
+    );
     row[entry.userId] = (row[entry.userId] ?? 0) + entry.hours;
     row.total += entry.hours;
   }

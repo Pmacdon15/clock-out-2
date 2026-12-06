@@ -33,6 +33,26 @@ export const getYearRange = (year: number) => {
 };
 
 /**
+ * The `start|end` range of the week, month or year that `anchor` falls in,
+ * as the timeframe picker lays them out (weeks 1–4 of a month, the fourth
+ * running to its end).
+ */
+export function getTimeframeRange(
+  timeframe: "week" | "month" | "year",
+  anchor: Date,
+): string {
+  const year = anchor.getFullYear();
+  const month = anchor.getMonth();
+  if (timeframe === "year") return getYearRange(year);
+  if (timeframe === "month") return getMonthRange(year, month);
+  return getWeekRange(
+    year,
+    month,
+    Math.min(4, Math.ceil(anchor.getDate() / 7)),
+  );
+}
+
+/**
  * Turns a `start`/`end` URL param into an instant in `tz`. A bare end date
  * (YYYY-MM-DD) means the end of that day.
  */

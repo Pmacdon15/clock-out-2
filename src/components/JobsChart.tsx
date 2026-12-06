@@ -2,6 +2,8 @@
 
 import { format } from "date-fns";
 import { BarChart3, LineChart as LineIcon } from "lucide-react";
+import type { Route } from "next";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
   Bar,
@@ -14,9 +16,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { getTimeframeRange } from "@/lib/date-utils";
 import {
-  autoGranularity,
   type ChartGranularity,
+  granularityForTimeframe,
   type JobHours,
   jobChartRows,
 } from "@/lib/jobs";
@@ -29,17 +32,44 @@ export function memberColor(index: number) {
   return COLORS[index % COLORS.length];
 }
 
-const GRANULARITIES: { value: ChartGranularity; label: string }[] = [
-  { value: "day", label: "Day" },
+/** The page's picked range, as its URL params give it. */
+export type ChartPeriod = { timeframe: string; start: string; end: string };
+
+const PERIODS = [
   { value: "week", label: "Week" },
   { value: "month", label: "Month" },
   { value: "year", label: "Year" },
-];
+] as const;
 
-const labelFor = (start: number, g: ChartGranularity) => {
+/** A `start`/`end` param as a local date; a bare end date means its last ms. */
+export function parsePeriodDate(value: string, isEnd: boolean): Date {
+  if (value.includes("T")) return new Date(value);
+  return new Date(`${value}T${isEnd ? "23:59:59.999" : "00:00:00"}`);
+}
+
+/** Every bucket of a week, month or year range; none for open-ended ones. */
+const fillRange = (period: ChartPeriod) =>
+  period.timeframe === "all"
+    ? undefined
+    : {
+        start: parsePeriodDate(period.start, false),
+        end: parsePeriodDate(period.end, true),
+      };
+
+const periodTitle = (period: ChartPeriod) => {
+  const start = parsePeriodDate(period.start, false);
+  if (period.timeframe === "year") return format(start, "yyyy");
+  if (period.timeframe === "month") return format(start, "MMMM yyyy");
+  if (period.timeframe === "all") return "All time";
+  const end = parsePeriodDate(period.end, true);
+  return `${format(start, "MMM d")} – ${format(end, "MMM d, yyyy")}`;
+};
+
+/** Axis label; a year's months leave the year out, it's in the title. */
+const labelFor = (start: number, g: ChartGranularity, inOneYear: boolean) => {
   const d = new Date(start);
   if (g === "year") return format(d, "yyyy");
-  if (g === "month") return format(d, "MMM yyyy");
+  if (g === "month") return format(d, inOneYear ? "MMM" : "MMM yyyy");
   if (g === "week") return `Wk of ${format(d, "MMM d")}`;
   return format(d, "MMM d");
 };
@@ -66,11 +96,16 @@ export type ChartSeries = { id: string; name: string };
 export type ChartEntry = { seriesId: string; clockIn: string; hours: number };
 
 /**
- * Bar or line chart of one job's hours, one colour per member. Long ranges
- * group by week or month so a year doesn't turn into hundreds of bars; the
- * member chips hide or show each person's series.
+ * Bar or line chart of one job's hours over the page's range, one colour per
+ * member. The member chips hide or show each person's series.
  */
-export default function JobsChart({ job }: { job: JobHours }) {
+export default function JobsChart({
+  job,
+  period,
+}: {
+  job: JobHours;
+  period: ChartPeriod;
+}) {
   const series = useMemo(
     () => job.members.map((m) => ({ id: m.userId, name: m.name })),
     [job.members],
@@ -84,14 +119,32 @@ export default function JobsChart({ job }: { job: JobHours }) {
       })),
     [job.entries],
   );
-  return <HoursChart entries={entries} label="Members" series={series} />;
+  return (
+    <HoursChart
+      entries={entries}
+      label="Members"
+      period={period}
+      series={series}
+    />
+  );
 }
 
 /**
- * Every shown job's hours in one chart, one colour per job, so a year (or
- * any range picked above) of all jobs can be compared side by side.
+ * Every shown job's hours in one chart, one colour per job. Its Week / Month
+ * / Year buttons pick the range for the whole page, around the date already
+ * picked: a year shows each month, a month or week each day.
  */
-export function AllJobsChart({ jobs }: { jobs: JobHours[] }) {
+export function AllJobsChart({
+  jobs,
+  period,
+}: {
+  jobs: JobHours[];
+  period: ChartPeriod;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
   const series = useMemo(
     () =>
       jobs
@@ -110,16 +163,54 @@ export function AllJobsChart({ jobs }: { jobs: JobHours[] }) {
       ),
     [jobs],
   );
-  if (entries.length === 0) return null;
+
+  const pickPeriod = (timeframe: (typeof PERIODS)[number]["value"]) => {
+    const [start, end] = getTimeframeRange(
+      timeframe,
+      parsePeriodDate(period.start, false),
+    ).split("|");
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("timeframe", timeframe);
+    params.set("start", start);
+    params.set("end", end);
+    router.push(`${pathname}?${params.toString()}` as Route, {
+      scroll: false,
+    });
+  };
+
   return (
     <section aria-label="All jobs chart">
       <Card>
-        <h3 className="px-4 pt-4 font-semibold text-lg">All jobs together</h3>
-        <p className="px-4 text-sm text-zinc-500">
-          Hours per job across the range picked above. Pick YEAR to see the
-          whole year.
-        </p>
-        <HoursChart entries={entries} label="Jobs" series={series} />
+        <div className="flex flex-wrap items-start justify-between gap-2 px-4 pt-4">
+          <div>
+            <h3 className="font-semibold text-lg">All jobs together</h3>
+            <p className="text-sm text-zinc-500">{periodTitle(period)}</p>
+          </div>
+          <fieldset className="flex gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
+            <legend className="sr-only">Show</legend>
+            {PERIODS.map((p) => (
+              <button
+                aria-pressed={period.timeframe === p.value}
+                className={pill(period.timeframe === p.value)}
+                key={p.value}
+                onClick={() => pickPeriod(p.value)}
+                type="button"
+              >
+                {p.label}
+              </button>
+            ))}
+          </fieldset>
+        </div>
+        {entries.length === 0 ? (
+          <p className="p-4 text-sm text-zinc-500">No shifts in this range.</p>
+        ) : (
+          <HoursChart
+            entries={entries}
+            label="Jobs"
+            period={period}
+            series={series}
+          />
+        )}
       </Card>
     </section>
   );
@@ -133,17 +224,17 @@ export function HoursChart({
   series,
   entries,
   label,
+  period,
 }: {
   series: ChartSeries[];
   entries: ChartEntry[];
   /** What the series are, for the chips' legend: "Members", "Jobs". */
   label: string;
+  period: ChartPeriod;
 }) {
   const isClient = useIsClient();
   const [kind, setKind] = useState<"bar" | "line">("bar");
-  const [granularity, setGranularity] = useState<ChartGranularity>(() =>
-    autoGranularity(entries),
-  );
+  const granularity = granularityForTimeframe(period.timeframe, entries);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
 
   const seriesIds = useMemo(() => series.map((m) => m.id), [series]);
@@ -160,13 +251,14 @@ export function HoursChart({
             })),
             seriesIds,
             granularity,
+            fillRange(period),
           ).map((row) => ({
             ...row,
-            name: labelFor(row.start, granularity),
+            name: labelFor(row.start, granularity, period.timeframe === "year"),
             fullLabel: fullLabelFor(row.start, granularity),
           }))
         : [],
-    [isClient, entries, seriesIds, granularity],
+    [isClient, entries, seriesIds, granularity, period],
   );
 
   if (entries.length === 0) return null;
@@ -208,20 +300,7 @@ export function HoursChart({
             Line
           </button>
         </fieldset>
-        <fieldset className="flex gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
-          <legend className="sr-only">Group by</legend>
-          {GRANULARITIES.map((g) => (
-            <button
-              aria-pressed={granularity === g.value}
-              className={pill(granularity === g.value)}
-              key={g.value}
-              onClick={() => setGranularity(g.value)}
-              type="button"
-            >
-              {g.label}
-            </button>
-          ))}
-        </fieldset>
+        <span className="text-xs text-zinc-500">By {granularity}</span>
       </div>
 
       {showChips && (
