@@ -304,4 +304,50 @@ describe("JobsPanel", () => {
     const html = renderToString(<JobsChart job={acme} />);
     expect(html).toContain('data-chart="[]"');
   });
+
+  it("charts every job together, one series per job with shifts", () => {
+    const bakeryShift = {
+      ...bakery,
+      totalHours: 5,
+      shifts: 1,
+      members: [{ userId: "me", name: "You", hours: 5, shifts: 1 }],
+      entries: [
+        {
+          id: 9,
+          userId: "me",
+          memberName: "You",
+          clockIn: "2026-03-02T12:00:00.000Z",
+          clockOut: "2026-03-02T17:00:00.000Z",
+          hours: 5,
+        },
+      ],
+    };
+    renderPanel(view({ results: [acme, bakeryShift] }));
+    const all = within(screen.getByRole("region", { name: "All jobs chart" }));
+    expect(all.getAllByTestId("bar").map((b) => b.dataset.key)).toEqual([
+      "org_a",
+      "org_b",
+    ]);
+    fireEvent.click(all.getByRole("button", { name: "Month" }));
+    const rows = JSON.parse(all.getByTestId("bar-chart").dataset.chart ?? "[]");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ total: 17, org_a: 12, org_b: 5 });
+  });
+
+  it("leaves out the all-jobs chart when no job has shifts", () => {
+    const empty = {
+      ...acme,
+      totalHours: 0,
+      shifts: 0,
+      members: [],
+      entries: [],
+    };
+    renderPanel(view({ results: [empty, bakery], totalHours: 0, shifts: 0 }));
+    expect(screen.queryByRole("region", { name: "All jobs chart" })).toBeNull();
+  });
+
+  it("leaves out the all-jobs chart when one job is shown", () => {
+    renderPanel(view({ selected: ["org_a"], results: [acme] }));
+    expect(screen.queryByRole("region", { name: "All jobs chart" })).toBeNull();
+  });
 });

@@ -12,7 +12,7 @@ import {
   jobSelectionParam,
 } from "@/lib/jobs";
 import type { SerializableResult } from "@/lib/types";
-import JobsChart, { memberColor } from "./JobsChart";
+import JobsChart, { AllJobsChart, memberColor } from "./JobsChart";
 import LocalTime from "./LocalTime";
 import { Card } from "./ui";
 import {
@@ -157,6 +157,8 @@ export default function JobsPanel({
           {view.shifts} {view.shifts === 1 ? "shift" : "shifts"}
         </p>
       </Card>
+
+      {view.results.length > 1 && <AllJobsChart jobs={view.results} />}
 
       {view.results.map((job) => (
         <section aria-label={job.name} className="space-y-3" key={job.orgId}>

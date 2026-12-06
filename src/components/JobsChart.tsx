@@ -21,6 +21,7 @@ import {
   jobChartRows,
 } from "@/lib/jobs";
 import { useIsClient } from "./LocalTime";
+import { Card } from "./ui";
 import { COLORS } from "./ViewHours/HoursLineChart";
 
 /** One colour per member of a job, in the order of `job.members`. */
@@ -55,51 +56,130 @@ const pill = (active: boolean) =>
       : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
   }`;
 
+/** One stacked series in an hours chart: a member, or a whole job. */
+export type ChartSeries = { id: string; name: string };
+
+/** A shift as a chart counts it, under the series it belongs to. */
+export type ChartEntry = { seriesId: string; clockIn: string; hours: number };
+
 /**
  * Bar or line chart of one job's hours, one colour per member. Long ranges
  * group by week or month so a year doesn't turn into hundreds of bars; the
  * member chips hide or show each person's series.
  */
 export default function JobsChart({ job }: { job: JobHours }) {
+  const series = useMemo(
+    () => job.members.map((m) => ({ id: m.userId, name: m.name })),
+    [job.members],
+  );
+  const entries = useMemo(
+    () =>
+      job.entries.map((e) => ({
+        seriesId: e.userId,
+        clockIn: e.clockIn,
+        hours: e.hours,
+      })),
+    [job.entries],
+  );
+  return <HoursChart entries={entries} label="Members" series={series} />;
+}
+
+/**
+ * Every shown job's hours in one chart, one colour per job, so a year (or
+ * any range picked above) of all jobs can be compared side by side.
+ */
+export function AllJobsChart({ jobs }: { jobs: JobHours[] }) {
+  const series = useMemo(
+    () =>
+      jobs
+        .filter((j) => j.entries.length > 0)
+        .map((j) => ({ id: j.orgId, name: j.name })),
+    [jobs],
+  );
+  const entries = useMemo(
+    () =>
+      jobs.flatMap((j) =>
+        j.entries.map((e) => ({
+          seriesId: j.orgId,
+          clockIn: e.clockIn,
+          hours: e.hours,
+        })),
+      ),
+    [jobs],
+  );
+  if (entries.length === 0) return null;
+  return (
+    <section aria-label="All jobs chart">
+      <Card>
+        <h3 className="px-4 pt-4 font-semibold text-lg">All jobs together</h3>
+        <p className="px-4 text-sm text-zinc-500">
+          Hours per job across the range picked above. Pick YEAR to see the
+          whole year.
+        </p>
+        <HoursChart entries={entries} label="Jobs" series={series} />
+      </Card>
+    </section>
+  );
+}
+
+/**
+ * Stacked bar or line chart of hours, one colour per series. The chips hide
+ * or show each series; the last one can't be hidden.
+ */
+export function HoursChart({
+  series,
+  entries,
+  label,
+}: {
+  series: ChartSeries[];
+  entries: ChartEntry[];
+  /** What the series are, for the chips' legend: "Members", "Jobs". */
+  label: string;
+}) {
   const isClient = useIsClient();
   const [kind, setKind] = useState<"bar" | "line">("bar");
   const [granularity, setGranularity] = useState<ChartGranularity>(() =>
-    autoGranularity(job.entries),
+    autoGranularity(entries),
   );
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
 
-  const memberIds = useMemo(
-    () => job.members.map((m) => m.userId),
-    [job.members],
-  );
+  const seriesIds = useMemo(() => series.map((m) => m.id), [series]);
 
   // Bucketing uses the browser's time zone, so it waits for the client.
   const rows = useMemo(
     () =>
       isClient
-        ? jobChartRows(job.entries, memberIds, granularity).map((row) => ({
+        ? jobChartRows(
+            entries.map((e) => ({
+              userId: e.seriesId,
+              clockIn: e.clockIn,
+              hours: e.hours,
+            })),
+            seriesIds,
+            granularity,
+          ).map((row) => ({
             ...row,
             name: labelFor(row.start, granularity),
             fullLabel: fullLabelFor(row.start, granularity),
           }))
         : [],
-    [isClient, job.entries, memberIds, granularity],
+    [isClient, entries, seriesIds, granularity],
   );
 
-  if (job.entries.length === 0) return null;
+  if (entries.length === 0) return null;
 
   const toggleMember = (id: string) => {
     setHidden((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else if (next.size < memberIds.length - 1) next.add(id);
+      else if (next.size < seriesIds.length - 1) next.add(id);
       return next;
     });
   };
 
-  const visible = job.members.filter((m) => !hidden.has(m.userId));
-  const lastVisible = visible.at(-1)?.userId;
-  const showChips = job.members.length > 1;
+  const visible = series.filter((m) => !hidden.has(m.id));
+  const lastVisible = visible.at(-1)?.id;
+  const showChips = series.length > 1;
 
   return (
     <div className="space-y-3 p-4">
@@ -143,9 +223,9 @@ export default function JobsChart({ job }: { job: JobHours }) {
 
       {showChips && (
         <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">Members in chart</legend>
-          {job.members.map((m, i) => {
-            const on = !hidden.has(m.userId);
+          <legend className="sr-only">{label} in chart</legend>
+          {series.map((m, i) => {
+            const on = !hidden.has(m.id);
             return (
               <button
                 aria-pressed={on}
@@ -154,8 +234,8 @@ export default function JobsChart({ job }: { job: JobHours }) {
                     ? "border-zinc-300 dark:border-zinc-600"
                     : "border-zinc-200 text-zinc-400 line-through dark:border-zinc-800"
                 }`}
-                key={m.userId}
-                onClick={() => toggleMember(m.userId)}
+                key={m.id}
+                onClick={() => toggleMember(m.id)}
                 type="button"
               >
                 <span
@@ -204,14 +284,14 @@ export default function JobsChart({ job }: { job: JobHours }) {
                   payload[0]?.payload.fullLabel || value
                 }
               />
-              {job.members.map((m, i) => (
+              {series.map((m, i) => (
                 <Bar
-                  dataKey={m.userId}
+                  dataKey={m.id}
                   fill={memberColor(i)}
-                  hide={hidden.has(m.userId)}
-                  key={m.userId}
+                  hide={hidden.has(m.id)}
+                  key={m.id}
                   name={m.name}
-                  radius={lastVisible === m.userId ? [4, 4, 0, 0] : 0}
+                  radius={lastVisible === m.id ? [4, 4, 0, 0] : 0}
                   stackId="hours"
                 />
               ))}
@@ -244,13 +324,13 @@ export default function JobsChart({ job }: { job: JobHours }) {
                   payload[0]?.payload.fullLabel || value
                 }
               />
-              {job.members.map((m, i) => (
+              {series.map((m, i) => (
                 <Line
                   activeDot={{ r: 5 }}
-                  dataKey={m.userId}
+                  dataKey={m.id}
                   dot={{ r: 3, fill: memberColor(i) }}
-                  hide={hidden.has(m.userId)}
-                  key={m.userId}
+                  hide={hidden.has(m.id)}
+                  key={m.id}
                   name={m.name}
                   stroke={memberColor(i)}
                   strokeWidth={2.5}
