@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { JobsPanelProps } from "@/components/JobsPanel";
@@ -210,21 +216,28 @@ describe("JobsPanel", () => {
     const admin = within(screen.getByRole("region", { name: "Acme" }));
     const bars = admin.getAllByTestId("bar");
     expect(bars.map((b) => b.dataset.key)).toEqual(["me", "u2"]);
-    expect(admin.getByRole("button", { name: "Day" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(admin.getByText("By day")).toBeInTheDocument();
 
     fireEvent.click(admin.getByRole("button", { name: "Line" }));
     expect(admin.getByTestId("line-chart")).toBeInTheDocument();
     expect(admin.getAllByTestId("line")).toHaveLength(2);
 
-    fireEvent.click(admin.getByRole("button", { name: "Month" }));
+    // Every day of the picked range gets a point, shifts or not.
     const rows = JSON.parse(
       admin.getByTestId("line-chart").dataset.chart ?? "[]",
     );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ total: 12, me: 8, u2: 4 });
+    expect(rows.map((r: { name: string }) => r.name)).toEqual([
+      "Mar 1",
+      "Mar 2",
+      "Mar 3",
+      "Mar 4",
+      "Mar 5",
+      "Mar 6",
+      "Mar 7",
+    ]);
+    expect(rows[0]).toMatchObject({ total: 0, me: 0, u2: 0 });
+    expect(rows[1]).toMatchObject({ total: 8, me: 8, u2: 0 });
+    expect(rows[2]).toMatchObject({ total: 4, me: 0, u2: 4 });
 
     // No chart for a job without shifts.
     const member = within(screen.getByRole("region", { name: "Bakery" }));
@@ -284,39 +297,104 @@ describe("JobsPanel", () => {
     expect(job.queryAllByRole("listitem")).toHaveLength(0);
   });
 
-  it("labels weeks and switches back to bars", () => {
-    renderPanel(view());
+  it("groups an open-ended range by the span of its shifts", () => {
+    renderPanel(view(), {
+      timeframePromise: resolved("custom"),
+      startDatePromise: resolved("2026-03-01"),
+      endDatePromise: resolved("2026-03-03"),
+    });
     const admin = within(screen.getByRole("region", { name: "Acme" }));
     fireEvent.click(admin.getByRole("button", { name: "Line" }));
-    fireEvent.click(admin.getByRole("button", { name: "Week" }));
     const rows = JSON.parse(
       admin.getByTestId("line-chart").dataset.chart ?? "[]",
     );
-    expect(rows[0].name).toMatch(/^Wk of /);
-    expect(rows[0].fullLabel).toMatch(/^Week of /);
+    expect(rows).toHaveLength(3);
+    expect(rows[2].fullLabel).toBe("Tue Mar 3, 2026");
 
     fireEvent.click(admin.getByRole("button", { name: "Bar" }));
     expect(admin.getByTestId("bar-chart")).toBeInTheDocument();
   });
 
-  it("groups by year", () => {
-    renderPanel(view());
-    const admin = within(screen.getByRole("region", { name: "Acme" }));
-    fireEvent.click(admin.getByRole("button", { name: "Year" }));
-    const rows = JSON.parse(
-      admin.getByTestId("bar-chart").dataset.chart ?? "[]",
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      name: "2026",
-      fullLabel: "2026",
-      total: 12,
+  it("charts all time without filling empty buckets", () => {
+    renderPanel(view(), { timeframePromise: resolved("all") });
+    const all = within(screen.getByRole("region", { name: "All jobs chart" }));
+    expect(all.getByText("All time")).toBeInTheDocument();
+    const rows = JSON.parse(all.getByTestId("bar-chart").dataset.chart ?? "[]");
+    expect(rows.map((r: { total: number }) => r.total)).toEqual([8, 4]);
+  });
+
+  it("shows every month of a picked year", () => {
+    renderPanel(view(), {
+      timeframePromise: resolved("year"),
+      startDatePromise: resolved("2026-01-01T00:00:00.000"),
+      endDatePromise: resolved("2026-12-31T23:59:59.999"),
     });
+    const all = within(screen.getByRole("region", { name: "All jobs chart" }));
+    expect(all.getByText("2026")).toBeInTheDocument();
+    expect(all.getByRole("button", { name: "Year" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const rows = JSON.parse(all.getByTestId("bar-chart").dataset.chart ?? "[]");
+    expect(rows).toHaveLength(12);
+    expect(rows[0].name).toBe("Jan");
+    expect(rows[2]).toMatchObject({
+      name: "Mar",
+      fullLabel: "March 2026",
+      total: 12,
+      org_a: 12,
+    });
+    expect(rows[11].name).toBe("Dec");
+  });
+
+  it("picks a week, month or year around the date shown", () => {
+    mocks.search = "timeframe=week&jobs=org_a,org_b";
+    renderPanel(view(), {
+      timeframePromise: resolved("week"),
+      startDatePromise: resolved("2026-03-08T00:00:00.000"),
+      endDatePromise: resolved("2026-03-14T23:59:59.999"),
+    });
+    const all = within(screen.getByRole("region", { name: "All jobs chart" }));
+    expect(all.getByText("Mar 8 – Mar 14, 2026")).toBeInTheDocument();
+    const lastUrl = () =>
+      new URL(`http://x${mocks.push.mock.lastCall?.[0]}`).searchParams;
+
+    fireEvent.click(all.getByRole("button", { name: "Year" }));
+    expect(lastUrl().get("timeframe")).toBe("year");
+    expect(lastUrl().get("start")).toBe("2026-01-01T00:00:00.000");
+    expect(lastUrl().get("end")).toBe("2026-12-31T23:59:59.999");
+    expect(lastUrl().get("jobs")).toBe("org_a,org_b");
+    expect(mocks.push).toHaveBeenLastCalledWith(expect.any(String), {
+      scroll: false,
+    });
+
+    fireEvent.click(all.getByRole("button", { name: "Month" }));
+    expect(lastUrl().get("start")).toBe("2026-03-01T00:00:00.000");
+    expect(lastUrl().get("end")).toBe("2026-03-31T23:59:59.999");
+
+    fireEvent.click(all.getByRole("button", { name: "Week" }));
+    expect(lastUrl().get("start")).toBe("2026-03-08T00:00:00.000");
+  });
+
+  it("titles a month", () => {
+    renderPanel(view(), {
+      startDatePromise: resolved("2026-03-01T00:00:00.000"),
+      endDatePromise: resolved("2026-03-31T23:59:59.999"),
+    });
+    const all = within(screen.getByRole("region", { name: "All jobs chart" }));
+    expect(all.getByText("March 2026")).toBeInTheDocument();
+    const rows = JSON.parse(all.getByTestId("bar-chart").dataset.chart ?? "[]");
+    expect(rows).toHaveLength(31);
   });
 
   it("leaves the chart empty on the server, where the time zone is unknown", async () => {
     const { default: JobsChart } = await import("@/components/JobsChart");
-    const html = renderToString(<JobsChart job={acme} />);
+    const html = renderToString(
+      <JobsChart
+        job={acme}
+        period={{ timeframe: "week", start: "2026-03-01", end: "2026-03-07" }}
+      />,
+    );
     expect(html).toContain('data-chart="[]"');
   });
 
@@ -343,13 +421,71 @@ describe("JobsPanel", () => {
       "org_a",
       "org_b",
     ]);
-    fireEvent.click(all.getByRole("button", { name: "Month" }));
     const rows = JSON.parse(all.getByTestId("bar-chart").dataset.chart ?? "[]");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ total: 17, org_a: 12, org_b: 5 });
+    expect(rows[1]).toMatchObject({ total: 13, org_a: 8, org_b: 5 });
   });
 
-  it("leaves out the all-jobs chart when no job has shifts", () => {
+  it("labels weeks, months and years of a long range", () => {
+    const at = (id: number, clockIn: string) => ({
+      ...acme.entries[1],
+      id,
+      clockIn,
+    });
+    const spread = (entries: JobHours["entries"]) => ({ ...acme, entries });
+    const chartRows = () =>
+      JSON.parse(
+        within(screen.getByRole("region", { name: "Acme" })).getByTestId(
+          "bar-chart",
+        ).dataset.chart ?? "[]",
+      );
+
+    renderPanel(
+      view({
+        results: [
+          spread([
+            at(1, "2026-01-05T12:00:00Z"),
+            at(2, "2026-03-02T12:00:00Z"),
+          ]),
+          bakery,
+        ],
+      }),
+      { timeframePromise: resolved("all") },
+    );
+    expect(chartRows()[0].name).toBe("Wk of Jan 5");
+    expect(chartRows()[0].fullLabel).toBe("Week of Jan 5, 2026");
+    cleanup();
+
+    renderPanel(
+      view({
+        results: [
+          spread([
+            at(1, "2025-06-15T12:00:00Z"),
+            at(2, "2026-03-02T12:00:00Z"),
+          ]),
+          bakery,
+        ],
+      }),
+      { timeframePromise: resolved("all") },
+    );
+    expect(chartRows()[0].name).toBe("Jun 2025");
+    cleanup();
+
+    renderPanel(
+      view({
+        results: [
+          spread([
+            at(1, "2020-06-15T12:00:00Z"),
+            at(2, "2026-03-02T12:00:00Z"),
+          ]),
+          bakery,
+        ],
+      }),
+      { timeframePromise: resolved("all") },
+    );
+    expect(chartRows()[0]).toMatchObject({ name: "2020", fullLabel: "2020" });
+  });
+
+  it("keeps the range buttons when no job has shifts", () => {
     const empty = {
       ...acme,
       totalHours: 0,
@@ -358,7 +494,10 @@ describe("JobsPanel", () => {
       entries: [],
     };
     renderPanel(view({ results: [empty, bakery], totalHours: 0, shifts: 0 }));
-    expect(screen.queryByRole("region", { name: "All jobs chart" })).toBeNull();
+    const all = within(screen.getByRole("region", { name: "All jobs chart" }));
+    expect(all.getByRole("button", { name: "Year" })).toBeInTheDocument();
+    expect(all.getByText("No shifts in this range.")).toBeInTheDocument();
+    expect(all.queryByTestId("bar-chart")).toBeNull();
   });
 
   it("leaves out the all-jobs chart when one job is shown", () => {

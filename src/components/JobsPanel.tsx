@@ -94,6 +94,7 @@ export default function JobsPanel({
   };
 
   const allSelected = view.selected.length === view.jobs.length;
+  const period = { timeframe, start: startDate, end: endDate };
 
   return (
     <div className="space-y-8">
@@ -158,7 +159,9 @@ export default function JobsPanel({
         </p>
       </Card>
 
-      {view.results.length > 1 && <AllJobsChart jobs={view.results} />}
+      {view.results.length > 1 && (
+        <AllJobsChart jobs={view.results} period={period} />
+      )}
 
       {view.results.map((job) => (
         <section aria-label={job.name} className="space-y-3" key={job.orgId}>
@@ -206,7 +209,7 @@ export default function JobsPanel({
                     </span>
                   </div>
                 ))}
-              <JobsChart job={job} />
+              <JobsChart job={job} period={period} />
               {job.entries.length === 0 ? (
                 <p className="p-4 text-sm text-zinc-500">
                   No shifts in this range.
