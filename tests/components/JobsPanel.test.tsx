@@ -334,6 +334,18 @@ describe("JobsPanel", () => {
     expect(rows[0]).toMatchObject({ total: 17, org_a: 12, org_b: 5 });
   });
 
+  it("leaves out the all-jobs chart when no job has shifts", () => {
+    const empty = {
+      ...acme,
+      totalHours: 0,
+      shifts: 0,
+      members: [],
+      entries: [],
+    };
+    renderPanel(view({ results: [empty, bakery], totalHours: 0, shifts: 0 }));
+    expect(screen.queryByRole("region", { name: "All jobs chart" })).toBeNull();
+  });
+
   it("leaves out the all-jobs chart when one job is shown", () => {
     renderPanel(view({ selected: ["org_a"], results: [acme] }));
     expect(screen.queryByRole("region", { name: "All jobs chart" })).toBeNull();
