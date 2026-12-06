@@ -144,7 +144,7 @@ export function jobSelectionParam(
 }
 
 /** How a job's chart groups its shifts along the x-axis. */
-export type ChartGranularity = "day" | "week" | "month";
+export type ChartGranularity = "day" | "week" | "month" | "year";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -170,7 +170,7 @@ export function autoGranularity(
   return "month";
 }
 
-/** Start of the local day, Monday-based week or month containing `d`. */
+/** Start of the local day, Monday-based week, month or year containing `d`. */
 export function bucketStart(d: Date, granularity: ChartGranularity): Date {
   const out = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   if (granularity === "week") {
@@ -178,6 +178,8 @@ export function bucketStart(d: Date, granularity: ChartGranularity): Date {
     out.setDate(out.getDate() - offset);
   } else if (granularity === "month") {
     out.setDate(1);
+  } else if (granularity === "year") {
+    out.setMonth(0, 1);
   }
   return out;
 }

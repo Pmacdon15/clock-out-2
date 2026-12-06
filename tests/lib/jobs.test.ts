@@ -154,6 +154,7 @@ describe("bucketStart", () => {
       new Date(2026, 2, 2),
     );
     expect(bucketStart(d, "month")).toEqual(new Date(2026, 2, 1));
+    expect(bucketStart(d, "year")).toEqual(new Date(2026, 0, 1));
   });
 });
 

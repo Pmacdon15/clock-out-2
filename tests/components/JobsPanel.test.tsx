@@ -299,6 +299,21 @@ describe("JobsPanel", () => {
     expect(admin.getByTestId("bar-chart")).toBeInTheDocument();
   });
 
+  it("groups by year", () => {
+    renderPanel(view());
+    const admin = within(screen.getByRole("region", { name: "Acme" }));
+    fireEvent.click(admin.getByRole("button", { name: "Year" }));
+    const rows = JSON.parse(
+      admin.getByTestId("bar-chart").dataset.chart ?? "[]",
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      name: "2026",
+      fullLabel: "2026",
+      total: 12,
+    });
+  });
+
   it("leaves the chart empty on the server, where the time zone is unknown", async () => {
     const { default: JobsChart } = await import("@/components/JobsChart");
     const html = renderToString(<JobsChart job={acme} />);

@@ -33,10 +33,12 @@ const GRANULARITIES: { value: ChartGranularity; label: string }[] = [
   { value: "day", label: "Day" },
   { value: "week", label: "Week" },
   { value: "month", label: "Month" },
+  { value: "year", label: "Year" },
 ];
 
 const labelFor = (start: number, g: ChartGranularity) => {
   const d = new Date(start);
+  if (g === "year") return format(d, "yyyy");
   if (g === "month") return format(d, "MMM yyyy");
   if (g === "week") return `Wk of ${format(d, "MMM d")}`;
   return format(d, "MMM d");
@@ -44,6 +46,7 @@ const labelFor = (start: number, g: ChartGranularity) => {
 
 const fullLabelFor = (start: number, g: ChartGranularity) => {
   const d = new Date(start);
+  if (g === "year") return format(d, "yyyy");
   if (g === "month") return format(d, "MMMM yyyy");
   if (g === "week") return `Week of ${format(d, "MMM d, yyyy")}`;
   return format(d, "EEE MMM d, yyyy");
