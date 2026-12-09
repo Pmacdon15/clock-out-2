@@ -174,6 +174,25 @@ describe("createGitHubFetch", () => {
     });
   });
 
+  it("sends a write as JSON and reads an empty reply as null", async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    expect(
+      await createGitHubFetch("tok", fetchImpl)("/x", {
+        method: "POST",
+        body: { a: 1 },
+      }),
+    ).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledWith("https://api.github.com/x", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer tok",
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+      },
+      body: '{"a":1}',
+    });
+  });
+
   it("throws on an error status", async () => {
     const fetchImpl = vi.fn(async () => new Response("no", { status: 404 }));
     await expect(createGitHubFetch("tok", fetchImpl)("/x")).rejects.toThrow(

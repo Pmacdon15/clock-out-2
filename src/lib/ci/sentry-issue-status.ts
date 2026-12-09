@@ -9,17 +9,24 @@
  * - The pull request was merged: the Sentry issue is resolved, with a note.
  *   Sentry reopens it as a regression if the error comes back.
  *
- * Linear needs nothing here: its GitHub sync already follows the issue's
- * comments, open or closed state, and pull requests.
- *
  * This runs in its own job on a fresh checkout, never where Claude ran, so
  * Claude can't change the code that holds the Sentry write token. Run by
  * scripts/sentry-issue-status.ts.
  */
-import { findSentryIssue, type SentryFetch } from "./sentry-issue-context";
+import {
+  findSentryIssue,
+  type SentryFetch,
+  type SentryWrite,
+} from "./sentry-issue-context";
 
-/** GETs a GitHub REST API path and returns the parsed JSON. */
-export type GitHubFetch = (path: string) => Promise<unknown>;
+/**
+ * Calls a GitHub REST API path and returns the parsed JSON (null for an empty
+ * reply): a GET, or the write given.
+ */
+export type GitHubFetch = (
+  path: string,
+  write?: SentryWrite,
+) => Promise<unknown>;
 
 export interface GitHubIssue {
   number: number;
@@ -143,16 +150,28 @@ export function createGitHubFetch(
   token: string,
   fetchImpl: typeof fetch = fetch,
 ): GitHubFetch {
-  return async (path) => {
-    const response = await fetchImpl(`https://api.github.com${path}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-      },
-    });
+  return async (path, write) => {
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+    };
+    const response = await fetchImpl(
+      `https://api.github.com${path}`,
+      write
+        ? {
+            method: write.method,
+            headers: {
+              ...headers,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(write.body),
+          }
+        : { headers },
+    );
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} from GitHub for ${path}`);
     }
-    return response.json();
+    // Starting a workflow answers 204 with no body.
+    return response.status === 204 ? null : response.json();
   };
 }

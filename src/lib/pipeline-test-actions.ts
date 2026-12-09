@@ -19,7 +19,7 @@ function allowedEmails() {
  * Sends a fake error to Sentry to test the auto-fix pipeline
  * (docs/auto-fix-pipeline.md). Every call gets its own ID and Sentry
  * fingerprint, so it is a new Sentry issue and the "new issue" alert fires
- * again: Sentry → Linear → GitHub → Claude → draft PR.
+ * again: Sentry → GitHub → Claude → draft PR.
  */
 export async function sendPipelineTestErrorAction() {
   const user = await currentUser();
