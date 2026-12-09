@@ -72,6 +72,20 @@ PR** with signed commits → **you** review and merge. Nothing merges by itself.
      found the error, or why not (401/403: wrong token or scopes). The run
      carries on either way.
 
+7. **Let the pipeline update Sentry** (recommended). After each run a
+   separate job (Claude never gets this token) updates the Sentry issue: a note
+   linking Claude's PR; **archived** with a note when Claude closed the issue
+   as not a code bug; a note linking the issue when Claude found no safe fix;
+   **resolved** when you merge Claude's PR (`sentry-resolve.yml`). Linear needs
+   no token: its GitHub sync carries comments, closing and PRs.
+   - Sentry (pat-mac.sentry.io) → avatar → **User Settings** → **Personal
+     Tokens** → **Create New Token** `github-claude-write`, with **Issue &
+     Event: Read & Write**, **Project: Read**, **Organization: Read**.
+   - GitHub → Settings → Secrets and variables → Actions → new secret
+     **`SENTRY_WRITE_TOKEN`**. The same token works for all your repos.
+   - After a run, the **sentry-status** job prints e.g. `Sentry CLOCK-OUT-3:
+     pull-request, note added.`
+
 ## Test it
 
 1. **The Action by itself:** open a GitHub issue describing a tiny real change,
