@@ -45,3 +45,6 @@ next-env.d.ts
 
 # vitest blob reports (CI merges them for coverage)
 /.vitest-reports/
+
+# Sentry error fetched for Claude in .github/workflows/claude.yml
+.sentry-context.md
