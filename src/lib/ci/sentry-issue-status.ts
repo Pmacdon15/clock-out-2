@@ -4,7 +4,7 @@
  *
  * - Claude opened a pull request: a note on the Sentry issue links it.
  * - Claude closed the GitHub issue as "not planned" (not a code bug): the
- *   Sentry issue is archived until it escalates, with a note.
+ *   Sentry issue is resolved, with a note.
  * - Claude left the issue open without a pull request: a note links it.
  * - The pull request was merged: the Sentry issue is resolved, with a note.
  *   Sentry reopens it as a regression if the error comes back.
@@ -67,12 +67,8 @@ export function sentryUpdate(
       };
     case "not-a-bug":
       return {
-        status: {
-          status: "ignored",
-          substatus: "archived_until_escalating",
-          statusDetails: {},
-        },
-        note: `Claude found nothing to fix in the code and closed ${link}. Archived until it escalates.`,
+        status: { status: "resolved", statusDetails: {} },
+        note: `Claude found nothing to fix in the code and closed ${link}. Resolved; Sentry reopens it if the error comes back.`,
       };
     case "no-fix":
       return {

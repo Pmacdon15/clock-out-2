@@ -65,10 +65,9 @@ describe("sentryUpdate", () => {
     });
   });
 
-  it("archives when not a bug and resolves when merged", () => {
+  it("resolves when not a bug and when merged", () => {
     expect(sentryUpdate({ kind: "not-a-bug" }, issue()).status).toEqual({
-      status: "ignored",
-      substatus: "archived_until_escalating",
+      status: "resolved",
       statusDetails: {},
     });
     expect(sentryUpdate({ kind: "merged", url: "pr" }, issue())).toEqual({

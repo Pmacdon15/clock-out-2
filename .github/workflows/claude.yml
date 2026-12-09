@@ -148,7 +148,7 @@ jobs:
           claude_args: >-
             --allowedTools "Bash(bun:*),Bash(bunx:*),Bash(git:*),Bash(gh:*),Edit,Write,Read,Glob,Grep,mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
 
-  # After Claude: note its PR or comment on the Sentry issue, or archive the
+  # After Claude: note its PR or comment on the Sentry issue, or resolve the
   # Sentry issue when Claude closed the GitHub issue as not a code bug. Its own
   # job on a fresh runner and checkout, so nothing Claude changed ever runs
   # with the Sentry write token. See src/lib/ci/sentry-issue-status.ts.
