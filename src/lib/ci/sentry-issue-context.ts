@@ -1,8 +1,7 @@
 /*
  * Builds the Sentry context that the Claude Code workflow
  * (.github/workflows/claude.yml) gives Claude before it fixes an issue.
- * Linear syncs Sentry's issues to GitHub with a title and no body, so this
- * finds the Sentry issue (from a Sentry link or short ID in the issue, else by
+ * An issue opened by hand may have only a title, so this finds the Sentry issue (from a Sentry link or short ID in the issue, else by
  * its title) and writes its latest event as Markdown.
  *
  * The repo is public and Claude may quote this in a pull request, so only
@@ -102,7 +101,7 @@ export function findIssueRef(text: string, project: string): IssueRef | null {
   return short ? { shortId: short[0] } : null;
 }
 
-/** Linear may shorten a long title and end it with an ellipsis. */
+/** A long title may be shortened and end with an ellipsis. */
 const normalize = (title: string) =>
   title
     .trim()

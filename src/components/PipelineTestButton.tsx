@@ -27,7 +27,7 @@ export default function PipelineTestButton() {
       {outcome?.success && (
         <p className="text-green-700 dark:text-green-400" role="status">
           Sent test error <strong>{outcome.data.id}</strong>. Watch Sentry, then
-          Linear, then GitHub issues and Actions for it.
+          GitHub issues and Actions for it.
         </p>
       )}
       {outcome && !outcome.success && (

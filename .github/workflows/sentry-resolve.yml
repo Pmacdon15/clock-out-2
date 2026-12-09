@@ -3,7 +3,6 @@ name: Sentry resolve
 # When Claude's fix (a branch claude/issue-<n>) is merged, resolve the Sentry
 # issue behind GitHub issue <n> and note the PR on it. Sentry reopens it as a
 # regression if the error comes back. See src/lib/ci/sentry-issue-status.ts.
-# Linear needs nothing: its GitHub sync moves the ticket to Done on merge.
 
 on:
   pull_request:

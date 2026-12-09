@@ -1,0 +1,36 @@
+name: Sentry poll
+
+# Every ~10 minutes: open a GitHub issue for each new production error in this
+# repo's Sentry project (Sentry details in the body, `claude` and `bug` labels,
+# assigned to Pmacdon15) and start Claude on it through claude.yml. Sentry's
+# free plan can't open GitHub issues itself, so GitHub asks it instead. See
+# src/lib/ci/sentry-poll.ts. Run it now from the Actions tab: "Run workflow".
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+concurrency:
+  group: sentry-poll
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Open issues for new Sentry errors
+        env:
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/sentry-poll.ts
