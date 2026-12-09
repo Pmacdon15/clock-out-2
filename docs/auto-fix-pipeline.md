@@ -74,7 +74,7 @@ PR** with signed commits → **you** review and merge. Nothing merges by itself.
 
 7. **Let the pipeline update Sentry** (recommended). After each run a
    separate job (Claude never gets this token) updates the Sentry issue: a note
-   linking Claude's PR; **archived** with a note when Claude closed the issue
+   linking Claude's PR; **resolved** with a note when Claude closed the issue
    as not a code bug; a note linking the issue when Claude found no safe fix;
    **resolved** when you merge Claude's PR (`sentry-resolve.yml`). Linear needs
    no token: its GitHub sync carries comments, closing and PRs.
