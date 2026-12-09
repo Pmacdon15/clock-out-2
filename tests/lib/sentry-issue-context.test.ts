@@ -351,6 +351,29 @@ describe("createSentryFetch", () => {
     );
   });
 
+  it("sends a write as JSON", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 201 }));
+    await createSentryFetch(
+      "tok",
+      ORG,
+      fetchImpl,
+    )("/x/", {
+      method: "POST",
+      body: { text: "hi" },
+    });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://pat-mac.sentry.io/api/0/x/",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer tok",
+          "Content-Type": "application/json",
+        },
+        body: '{"text":"hi"}',
+      },
+    );
+  });
+
   it("throws on an error status", async () => {
     const fetchImpl = vi.fn(async () => new Response("no", { status: 403 }));
     await expect(
