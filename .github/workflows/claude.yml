@@ -59,6 +59,31 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: bun scripts/sentry-issue-context.ts .sentry-context.md
 
+      # Sentry's Linear tickets have no description, so the synced issue is
+      # empty. When Sentry matched: label the issue `bug`, assign it to
+      # Pmacdon15, and put the Sentry summary in an empty body, so the issue,
+      # and through the sync the Linear ticket, shows the error. Runs before
+      # Claude with the workflow's own token, and never overwrites a body
+      # someone wrote.
+      - name: Add the Sentry error to the issue
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          HAS_BODY: ${{ github.event.issue.body != null && github.event.issue.body != '' }}
+        run: |
+          head -n 1 .sentry-context.md | grep -q '^# Sentry ' || exit 0
+          api="repos/$GITHUB_REPOSITORY/issues/$ISSUE"
+          gh api -X POST "$api/labels" -f 'labels[]=bug' --silent
+          gh api -X POST "$api/assignees" -f 'assignees[]=Pmacdon15' --silent
+          if [ "$HAS_BODY" != true ]; then
+            {
+              cat .sentry-context.md
+              printf '\n---\n_Added from Sentry by the Claude Code workflow._\n'
+            } > "$RUNNER_TEMP/issue-body.md"
+            gh api -X PATCH "$api" -F "body=@$RUNNER_TEMP/issue-body.md" --silent
+          fi
+
       # A `claude` label on an issue: fix it and open a draft PR.
       - if: github.event_name == 'issues'
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
