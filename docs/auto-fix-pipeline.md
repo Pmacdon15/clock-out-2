@@ -12,10 +12,10 @@ PR** with signed commits → **you** review and merge. Nothing merges by itself.
 | What                                                                                                                                                                                                       | Where                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Sentry SDK, errors only, no personal data, off without a DSN                                                                                                                                               | `src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/lib/sentry.ts`, `src/app/global-error.tsx` |
-| Source-map upload during the Vercel build (when `SENTRY_AUTH_TOKEN` is set)                                                                                                                                | `next.config.ts` (`org: landscapefriend`, `project: clock-out`)                                            |
+| Source-map upload during the Vercel build (when `SENTRY_AUTH_TOKEN` is set)                                                                                                                                | `next.config.ts` (`org: pat-mac`, `project: clock-out`)                                                    |
 | Browser events go through the same-origin `/monitoring` tunnel, so the CSP and ad blockers don't block them. It isn't a signed-in route, so the proxy lets it through.                                     | `src/lib/sentry.ts`                                                                                        |
 | The GitHub Action. It starts when an issue gets the `claude` label, or when an owner or collaborator comments `@claude`. It commits through GitHub's API so commits are **signed** (master requires that). | `.github/workflows/claude.yml`                                                                             |
-| Sentry project **`clock-out`** in org `landscapefriend`                                                                                                                                                    | sentry.io                                                                                                  |
+| Sentry project **`clock-out`** in org `pat-mac`                                                                                                                                                            | sentry.io                                                                                                  |
 | Vercel `NEXT_PUBLIC_SENTRY_DSN` (Production and Preview)                                                                                                                                                   | Vercel project `clock-out`                                                                                 |
 | GitHub label **`claude`**                                                                                                                                                                                  | repo labels                                                                                                |
 | Sentry alert **"clock-out: new production error → Linear (Claude auto-fix)"**, created **disabled** (see step 3)                                                                                           | Sentry → Alerts                                                                                            |
@@ -54,6 +54,23 @@ PR** with signed commits → **you** review and merge. Nothing merges by itself.
      pats-pretrips (from `claude setup-token`).
    - Settings → Actions → General → Workflow permissions → tick **"Allow
      GitHub Actions to create and approve pull requests"** → Save.
+
+6. **Let Claude read the Sentry error** (recommended). Linear copies Sentry's
+   issues to GitHub with a title and no body, so without this Claude only
+   sees the error's title. With it, the workflow step "Fetch the Sentry error
+   for this issue" (`scripts/sentry-issue-context.ts`) finds the Sentry issue,
+   from a link or short ID like `CLOCK-OUT-1A` in the issue, otherwise by matching
+   the title against the `clock-out` project's last 90 days, and gives Claude its
+   stack trace, breadcrumbs and tags.
+   - Sentry (pat-mac.sentry.io) → avatar → **User Settings** → **Personal
+     Tokens** → **Create New Token**, with **Read** on **Issue & Event**,
+     **Project** and **Organization** only. (A `sntrys_` organization token
+     can't read issues.) The same token works for all your repos.
+   - GitHub → Settings → Secrets and variables → Actions → new secret
+     **`SENTRY_READ_TOKEN`** with that token.
+   - In a Claude Code run, that step prints `# Sentry CLOCK-OUT-…` when it
+     found the error, or why not (401/403: wrong token or scopes). The run
+     carries on either way.
 
 ## Test it
 
