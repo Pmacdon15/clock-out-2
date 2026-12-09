@@ -94,9 +94,10 @@ jobs:
         with:
           # Runs on the Claude subscription (`claude setup-token`), not an API key.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # Linear's GitHub sync creates the issue and adds the label as the
-          # `linear-code` bot. Other bots stay blocked.
-          allowed_bots: linear-code,linear
+          # The issue and its label come from Linear's GitHub sync (the
+          # `linear-code` bot) or from a Sentry alert's "Create a GitHub issue"
+          # action (the `sentry-io` bot). Other bots stay blocked.
+          allowed_bots: linear-code,linear,sentry-io,sentry
           # master requires signed commits. Claude commits through GitHub's API,
           # which signs them, instead of with `git commit`.
           use_commit_signing: true
