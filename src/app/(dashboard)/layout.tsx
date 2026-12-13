@@ -5,6 +5,7 @@ import MainPageHeader from "@/components/headers/main-page-header";
 import InstallPrompt from "@/components/InstallPrompt";
 import { getMyNotificationSettings } from "@/lib/alerts-dal";
 import { getArrivalWatchConfig } from "@/lib/arrival-dal";
+import { googleCalendarSyncStatusAction } from "@/lib/google-calendar-actions";
 import { getSession } from "@/lib/session";
 
 /**
@@ -26,6 +27,7 @@ export default function DashboardLayout({
       <Suspense fallback={null}>
         <DashboardSync
           arrivalConfigPromise={getArrivalWatchConfig()}
+          googleCalendarPromise={googleCalendarSyncStatusAction()}
           orgIdPromise={getSession().then(
             (session) => session.orgId ?? undefined,
           )}

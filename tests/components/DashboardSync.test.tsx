@@ -29,6 +29,13 @@ vi.mock("@/components/PushTokenSync", () => ({
   },
 }));
 
+vi.mock("@/components/GoogleCalendarKeepAlive", () => ({
+  default: ({ statusPromise }: { statusPromise: unknown }) => {
+    mocks.synced.push(statusPromise);
+    return <div data-testid="google-calendar-keep-alive" />;
+  },
+}));
+
 import DashboardSync from "@/components/DashboardSync";
 
 describe("DashboardSync", () => {
@@ -53,10 +60,36 @@ describe("DashboardSync", () => {
     expect(screen.getByTestId("timezone-sync")).toBeInTheDocument();
     expect(screen.getByTestId("push-token-sync")).toBeInTheDocument();
     expect(screen.getByTestId("arrival-prompt-sync")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("google-calendar-keep-alive"),
+    ).not.toBeInTheDocument();
     expect(mocks.synced).toEqual([
       settingsPromise,
       settingsPromise,
       arrivalConfigPromise,
     ]);
+  });
+
+  it("keeps Google Calendar access when given its sync status", () => {
+    const statusPromise = resolved("lost" as const);
+    mocks.synced.length = 0;
+    render(
+      <DashboardSync
+        arrivalConfigPromise={resolved({
+          ok: true as const,
+          value: { enabled: false, sites: [] },
+        })}
+        googleCalendarPromise={statusPromise}
+        orgIdPromise={resolved("org_1")}
+        settingsPromise={resolved({
+          ok: false as const,
+          error: { reason: "x" },
+        })}
+      />,
+    );
+    expect(
+      screen.getByTestId("google-calendar-keep-alive"),
+    ).toBeInTheDocument();
+    expect(mocks.synced).toContain(statusPromise);
   });
 });

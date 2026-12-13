@@ -9,6 +9,33 @@ import { GOOGLE_CALENDAR_SCOPE } from "@/lib/google-calendar-scope";
 /** Query parameter that carries the shifts to add back from Google's consent page. */
 export const RESUME_PARAM = "addToGoogle";
 
+type ClerkUser = NonNullable<ReturnType<typeof useUser>["user"]>;
+
+/**
+ * Sends the user to Google to allow calendar access (linking Google if
+ * needed), coming back to `redirectUrl`. Google skips its consent screen
+ * when the user already allowed it.
+ */
+export async function requestCalendarAccess(
+  user: ClerkUser,
+  redirectUrl: string,
+) {
+  const additionalScopes = [GOOGLE_CALENDAR_SCOPE];
+  const existing = user.externalAccounts.find(
+    (account) => account.provider === "google",
+  );
+  const account = existing
+    ? await existing.reauthorize({ additionalScopes, redirectUrl })
+    : await user.createExternalAccount({
+        strategy: "oauth_google",
+        additionalScopes,
+        redirectUrl,
+      });
+  const googleUrl = account.verification?.externalVerificationRedirectURL;
+  if (!googleUrl) throw new Error("No Google consent URL");
+  window.location.assign(googleUrl.href);
+}
+
 const shiftWord = (count: number) => (count === 1 ? "shift" : "shifts");
 
 function successMessage(added: number, updated: number) {
@@ -36,21 +63,7 @@ export function useAddToGoogleCalendar() {
     }
     const back = new URL(window.location.href);
     back.searchParams.set(RESUME_PARAM, shiftIds.join(","));
-    const redirectUrl = back.toString();
-    const additionalScopes = [GOOGLE_CALENDAR_SCOPE];
-    const existing = user.externalAccounts.find(
-      (account) => account.provider === "google",
-    );
-    const account = existing
-      ? await existing.reauthorize({ additionalScopes, redirectUrl })
-      : await user.createExternalAccount({
-          strategy: "oauth_google",
-          additionalScopes,
-          redirectUrl,
-        });
-    const googleUrl = account.verification?.externalVerificationRedirectURL;
-    if (!googleUrl) throw new Error("No Google consent URL");
-    window.location.assign(googleUrl.href);
+    await requestCalendarAccess(user, back.toString());
   };
 
   const add = async (
