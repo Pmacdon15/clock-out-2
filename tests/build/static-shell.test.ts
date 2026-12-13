@@ -75,6 +75,7 @@ describe.skipIf(!built && !process.env.REQUIRE_BUILD)(
         "/plans",
         "/privacy",
         "/tos",
+        "/mcp",
       ]) {
         expect(pages).toContain(route);
       }
@@ -131,7 +132,7 @@ describe.skipIf(!built && !process.env.REQUIRE_BUILD)(
     });
 
     it("keeps the public pages fully static", () => {
-      for (const route of ["/plans", "/privacy", "/tos"]) {
+      for (const route of ["/plans", "/privacy", "/tos", "/mcp"]) {
         expect(symbolFor(manifest.routes[route]), route).toBe("○");
       }
     });

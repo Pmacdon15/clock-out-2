@@ -70,7 +70,7 @@ describe("proxy", () => {
   });
 
   it("leaves other routes public", async () => {
-    for (const path of ["/plans", "/welcome", "/privacy"]) {
+    for (const path of ["/plans", "/welcome", "/privacy", "/mcp"]) {
       const { auth, protect, response } = await run(path);
       expect(protect, path).not.toHaveBeenCalled();
       expect(auth, path).not.toHaveBeenCalled();
