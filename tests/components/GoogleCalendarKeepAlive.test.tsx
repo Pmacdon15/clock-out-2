@@ -92,6 +92,14 @@ describe("GoogleCalendarKeepAlive", () => {
     expect(sessionStorage.getItem(RESTORE_KEY)).toBeNull();
   });
 
+  it("doesn't throw when turning sync off fails", async () => {
+    mocks.stop.mockRejectedValueOnce(new Error("offline"));
+    sessionStorage.setItem(RESTORE_KEY, String(Date.now() - 60_000));
+    renderStatus("lost");
+    await waitFor(() => expect(mocks.stop).toHaveBeenCalled());
+    expect(mocks.reauthorize).not.toHaveBeenCalled();
+  });
+
   it("tries again on a later sign-in", async () => {
     sessionStorage.setItem(RESTORE_KEY, String(Date.now() - 60 * 60_000));
     renderStatus("lost");
