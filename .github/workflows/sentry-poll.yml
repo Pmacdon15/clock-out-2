@@ -4,7 +4,9 @@ name: Sentry poll
 # repo's Sentry project (Sentry details in the body, `claude` and `bug` labels,
 # assigned to Pmacdon15) and start Claude on it through claude.yml. Sentry's
 # free plan can't open GitHub issues itself, so GitHub asks it instead. See
-# src/lib/ci/sentry-poll.ts. Run it now from the Actions tab: "Run workflow".
+# src/lib/ci/sentry-poll.ts. Then it cleans up: any Sentry issue still
+# unresolved whose GitHub issue is closed gets resolved (needs
+# SENTRY_WRITE_TOKEN; see src/lib/ci/sentry-cleanup.ts). Run it now from the Actions tab: "Run workflow".
 
 on:
   schedule:
@@ -29,8 +31,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-      - name: Open issues for new Sentry errors
+      - name: Open issues for new Sentry errors, resolve closed ones
         env:
           SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_WRITE_TOKEN: ${{ secrets.SENTRY_WRITE_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/sentry-poll.ts
