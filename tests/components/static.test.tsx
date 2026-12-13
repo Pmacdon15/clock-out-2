@@ -52,6 +52,7 @@ describe("Footer", () => {
     expect(hrefs).toEqual([
       "/",
       "/plans",
+      "/mcp",
       "/privacy",
       "/tos",
       "mailto:patrick@patmac.ca",

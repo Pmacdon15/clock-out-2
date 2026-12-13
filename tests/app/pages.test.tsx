@@ -24,6 +24,7 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 
 import RootLayout, { metadata, viewport } from "@/app/layout";
+import McpPage, { metadata as mcpMetadata } from "@/app/mcp/page";
 import PlansPage from "@/app/plans/page";
 import PrivacyPage from "@/app/privacy/page";
 import TOSPage from "@/app/tos/page";
@@ -94,6 +95,43 @@ describe("PlansPage", () => {
       screen.getByRole("link", { name: /Back to Dashboard/ }),
     ).toHaveAttribute("href", "/");
     expect(screen.getByText("patrick@patmac.ca")).toBeInTheDocument();
+  });
+});
+
+describe("McpPage", () => {
+  it("explains how to connect the MCP server and what it can do", () => {
+    render(<McpPage />);
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Connect Clock Out to your AI assistant",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("https://clockout.patmac.ca/api/mcp"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Reads your data" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Makes changes" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Get weekly timecard")).toBeInTheDocument();
+    expect(screen.getByText("Clock in")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Privacy Policy" }),
+    ).toHaveAttribute("href", "/privacy");
+    expect(
+      screen.getByRole("link", { name: "patrick@patmac.ca" }),
+    ).toHaveAttribute("href", "mailto:patrick@patmac.ca");
+  });
+
+  it("is a public page with its own title and canonical", () => {
+    expect(mcpMetadata).toMatchObject({
+      title: "AI Connector",
+      alternates: { canonical: "/mcp" },
+    });
+    expect(mcpMetadata.description).toBeTruthy();
   });
 });
 

@@ -31,6 +31,12 @@ export default function Footer() {
             </Link>
             <Link
               className="font-medium text-sm text-zinc-500 transition-colors hover:text-zinc-900 dark:hover:text-zinc-100"
+              href="/mcp"
+            >
+              AI connector
+            </Link>
+            <Link
+              className="font-medium text-sm text-zinc-500 transition-colors hover:text-zinc-900 dark:hover:text-zinc-100"
               href="/privacy"
             >
               Privacy Policy
