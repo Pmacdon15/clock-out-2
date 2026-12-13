@@ -56,6 +56,7 @@ vi.mock("@/lib/session", () => ({
 vi.mock("@/lib/dal", () => mocks.dal);
 vi.mock("@/lib/google-calendar-actions", () => ({
   googleCalendarConnectedAction: () => "google_connected",
+  googleCalendarSyncStatusAction: () => "google_sync_status",
 }));
 vi.mock("@/lib/shift-requests-dal", () => ({
   getShiftRequestsView: mocks.getShiftRequestsView,

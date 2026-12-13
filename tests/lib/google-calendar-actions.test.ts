@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   protect: vi.fn(),
   getUserOauthAccessToken: vi.fn(),
   getUser: vi.fn(),
+  updateUserMetadata: vi.fn(async () => ({})),
   getOrganization: vi.fn(async () => ({ name: "Acme" })),
   dbGetScheduledShiftById: vi.fn(),
   dbGetScheduledShifts: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("@clerk/nextjs/server", () => ({
     users: {
       getUserOauthAccessToken: mocks.getUserOauthAccessToken,
       getUser: mocks.getUser,
+      updateUserMetadata: mocks.updateUserMetadata,
     },
     organizations: { getOrganization: mocks.getOrganization },
   })),
@@ -38,6 +40,8 @@ import {
   addShiftsToGoogleCalendarAction,
   disconnectGoogleCalendarAction,
   googleCalendarConnectedAction,
+  googleCalendarSyncStatusAction,
+  stopGoogleCalendarSyncAction,
 } from "@/lib/google-calendar-actions";
 import { GOOGLE_CALENDAR_SCOPE } from "@/lib/google-calendar-scope";
 import { SCHEDULING_UPGRADE_REASON } from "@/lib/plan-features";
@@ -222,6 +226,86 @@ describe("googleCalendarConnectedAction", () => {
       data: [{ token: "basic", scopes: ["openid"] }],
     });
     await expect(googleCalendarConnectedAction()).resolves.toBe(false);
+  });
+});
+
+describe("calendar sync setting", () => {
+  const syncOn = (on: boolean) => ({
+    privateMetadata: { googleCalendarSync: on || null },
+  });
+
+  it("turns sync on once shifts are added", async () => {
+    await addShiftsToGoogleCalendarAction([1]);
+    expect(mocks.updateUserMetadata).toHaveBeenCalledWith(
+      "user_1",
+      syncOn(true),
+    );
+  });
+
+  it("leaves sync alone when the add fails", async () => {
+    mocks.write.mockResolvedValue({ ok: false, failure: "failed" });
+    await addShiftsToGoogleCalendarAction([1]);
+    expect(mocks.updateUserMetadata).not.toHaveBeenCalled();
+  });
+
+  it("still reports the add when the setting can't be saved", async () => {
+    mocks.updateUserMetadata.mockRejectedValueOnce(new Error("down"));
+    await expect(addShiftsToGoogleCalendarAction([1])).resolves.toMatchObject({
+      status: "ok",
+    });
+  });
+
+  it("turns sync off on disconnect, even without a calendar token", async () => {
+    mocks.getUserOauthAccessToken.mockResolvedValue({ data: [] });
+    await disconnectGoogleCalendarAction();
+    expect(mocks.updateUserMetadata).toHaveBeenCalledWith(
+      "user_1",
+      syncOn(false),
+    );
+  });
+
+  it("turns sync off when the user turns down calendar access", async () => {
+    await stopGoogleCalendarSyncAction();
+    expect(mocks.updateUserMetadata).toHaveBeenCalledWith(
+      "user_1",
+      syncOn(false),
+    );
+    vi.clearAllMocks();
+    session({ userId: null });
+    await stopGoogleCalendarSyncAction();
+    expect(mocks.updateUserMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe("googleCalendarSyncStatusAction", () => {
+  const metadata = (privateMetadata: Record<string, unknown>) =>
+    mocks.getUser.mockResolvedValue({ privateMetadata });
+
+  it("is off when the user never turned sync on", async () => {
+    metadata({});
+    await expect(googleCalendarSyncStatusAction()).resolves.toBe("off");
+    expect(mocks.getUserOauthAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("is connected while the token has calendar access", async () => {
+    metadata({ googleCalendarSync: true });
+    await expect(googleCalendarSyncStatusAction()).resolves.toBe("connected");
+  });
+
+  it("is lost when signing in again dropped calendar access", async () => {
+    metadata({ googleCalendarSync: true });
+    mocks.getUserOauthAccessToken.mockResolvedValue({
+      data: [{ token: "basic", scopes: ["openid"] }],
+    });
+    await expect(googleCalendarSyncStatusAction()).resolves.toBe("lost");
+  });
+
+  it("is off when signed out or Clerk can't be reached", async () => {
+    session({ userId: null });
+    await expect(googleCalendarSyncStatusAction()).resolves.toBe("off");
+    session();
+    mocks.getUser.mockRejectedValue(new Error("down"));
+    await expect(googleCalendarSyncStatusAction()).resolves.toBe("off");
   });
 });
 

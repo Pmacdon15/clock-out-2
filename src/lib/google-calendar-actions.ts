@@ -34,6 +34,26 @@ const FAILURE_MESSAGES: Record<GoogleCalendarFailure, string> = {
   failed: "Google Calendar didn't accept the shift. Try again.",
 };
 
+/**
+ * Set in the user's Clerk private metadata once they add shifts to Google
+ * Calendar, and cleared when they disconnect. Signing in with Google again
+ * (as when a Clerk session runs out) swaps their token for one without
+ * calendar access, so this is how Clock Out knows to ask Google for it back.
+ */
+const SYNC_KEY = "googleCalendarSync";
+
+async function setCalendarSync(userId: string, on: boolean) {
+  const client = await clerkClient();
+  await client.users
+    .updateUserMetadata(userId, { privateMetadata: { [SYNC_KEY]: on || null } })
+    .catch((error) => {
+      console.warn(
+        `[Google Calendar] Couldn't save the sync setting for ${userId}:`,
+        error,
+      );
+    });
+}
+
 async function memberName(userId: string): Promise<string | undefined> {
   const client = await clerkClient();
   const user = await client.users.getUser(userId).catch(() => null);
@@ -103,6 +123,7 @@ export async function addShiftsToGoogleCalendarAction(
     if (write.outcome === "added") added++;
     else updated++;
   }
+  await setCalendarSync(userId, true);
   return { status: "ok", added, updated };
 }
 
@@ -111,6 +132,35 @@ export async function googleCalendarConnectedAction(): Promise<boolean> {
   const { userId } = await auth.protect();
   if (!userId) return false;
   return (await googleCalendarToken(userId)) !== null;
+}
+
+/**
+ * Whether the signed-in user's Google Calendar is syncing: "lost" when they
+ * turned sync on but their Google token no longer has calendar access, which
+ * the app then asks Google to restore.
+ */
+export type GoogleCalendarSyncStatus = "connected" | "lost" | "off";
+
+export async function googleCalendarSyncStatusAction(): Promise<GoogleCalendarSyncStatus> {
+  try {
+    const { userId } = await auth.protect();
+    if (!userId) return "off";
+    const client = await clerkClient();
+    const user = await client.users.getUser(userId);
+    if (user.privateMetadata?.[SYNC_KEY] !== true) return "off";
+    return (await googleCalendarToken(userId)) ? "connected" : "lost";
+  } catch {
+    return "off";
+  }
+}
+
+/**
+ * Stops asking Google to restore calendar access, when the user turned it
+ * down. The schedule's banner and buttons still let them allow it again.
+ */
+export async function stopGoogleCalendarSyncAction(): Promise<void> {
+  const { userId } = await auth.protect();
+  if (userId) await setCalendarSync(userId, false);
 }
 
 export type DisconnectGoogleCalendarResult =
@@ -131,6 +181,7 @@ export async function disconnectGoogleCalendarAction(
     return { status: "error", error: "Unauthorized" };
   }
   const token = await googleCalendarToken(userId);
+  await setCalendarSync(userId, false);
   if (!token) return { status: "ok", removed: 0 };
 
   let removed = 0;
