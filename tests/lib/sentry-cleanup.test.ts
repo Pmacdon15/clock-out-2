@@ -54,6 +54,18 @@ describe("findClosedIssue", () => {
   });
 });
 
+describe("findClosedIssue without a short ID", () => {
+  it("matches a Sentry link and skips issues with no body", () => {
+    const bare = issue("42", { shortId: undefined });
+    expect(
+      findClosedIssue(bare, [
+        gh(3, { body: null }),
+        gh(4, { body: "https://pat-mac.sentry.io/issues/42/" }),
+      ])?.number,
+    ).toBe(4);
+  });
+});
+
 describe("regressedSinceClosed", () => {
   it("is true only for a regression seen after the close", () => {
     const late = { lastSeen: "2026-12-13T22:00:00Z" };
@@ -69,6 +81,19 @@ describe("regressedSinceClosed", () => {
     expect(
       regressedSinceClosed(
         issue("1", { substatus: "regressed" }),
+        "2026-12-13T21:00:00Z",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("regressedSinceClosed without times", () => {
+  it("is false when either time is missing", () => {
+    const regressed = issue("1", { substatus: "regressed" });
+    expect(regressedSinceClosed(regressed, null)).toBe(false);
+    expect(
+      regressedSinceClosed(
+        { ...regressed, lastSeen: undefined },
         "2026-12-13T21:00:00Z",
       ),
     ).toBe(false);
@@ -180,6 +205,20 @@ describe("resolveClosedIssues", () => {
       "No Sentry issues with a closed GitHub issue.",
     ]);
     expect(writes).toEqual([]);
+  });
+
+  it("stops when there are no closed GitHub issues", async () => {
+    const { run, writes } = setup([issue("1")], [gh(9, { pull_request: {} })]);
+    expect(await run()).toEqual(["No closed GitHub issues to match."]);
+    expect(writes).toEqual([]);
+  });
+
+  it("names an issue by its numeric ID when it has no short ID", async () => {
+    const { run } = setup(
+      [issue("42", { shortId: undefined })],
+      [gh(9, { body: "https://pat-mac.sentry.io/issues/42/" })],
+    );
+    expect(await run()).toEqual(["Resolved 42: GitHub issue #9 is closed."]);
   });
 
   it("resolves at most max a run", async () => {
