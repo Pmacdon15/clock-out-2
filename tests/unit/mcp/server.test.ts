@@ -233,12 +233,17 @@ describe("Clock Out MCP server", () => {
     ]);
   });
 
-  it("advertises Clock Out's own icons and websiteUrl in SERVER_INFO", () => {
+  it("advertises the root patmac.ca icon and Clock Out's websiteUrl in SERVER_INFO", () => {
     expect(SERVER_OPTIONS.serverInfo).toBe(SERVER_INFO);
     expect(SERVER_INFO.name).toBe("clock-out");
     expect(SERVER_INFO.websiteUrl).toContain("clockout.patmac.ca");
-    expect(SERVER_INFO.icons.length).toBeGreaterThanOrEqual(2);
-    expect(SERVER_INFO.icons[0]?.src).toContain("clockout.patmac.ca/icon.svg");
+    expect(SERVER_INFO.icons).toEqual([
+      {
+        src: "https://www.patmac.ca/favicon.ico",
+        mimeType: "image/x-icon",
+        sizes: ["128x128"],
+      },
+    ]);
   });
 
   it("advertises fixed tool and prompt lists", () => {

@@ -30,6 +30,7 @@ import {
   auditTimesheetsInputSchema,
   auditTimesheetsTool,
 } from "@/mcp/audit-tools";
+import { PATMAC_ICONS } from "@/mcp/brand-icon";
 import { MCP_INSTRUCTIONS } from "@/mcp/instructions";
 import {
   manageNotificationPreferencesInputSchema,
@@ -115,18 +116,7 @@ export const SERVER_INFO = {
   title: "Clock Out",
   version: "1.0.0",
   websiteUrl: APP_ORIGIN,
-  icons: [
-    {
-      src: `${APP_ORIGIN}/icon.svg`,
-      mimeType: "image/svg+xml",
-      sizes: ["any"],
-    },
-    {
-      src: `${APP_ORIGIN}/favicon.ico`,
-      mimeType: "image/x-icon",
-      sizes: ["48x48"],
-    },
-  ],
+  icons: PATMAC_ICONS,
 };
 
 export const SERVER_OPTIONS = {

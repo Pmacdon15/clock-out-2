@@ -1,3 +1,4 @@
+import { PATMAC_ICON_URL } from "@/mcp/brand-icon";
 import { mcpResourceUrl, publicOrigin } from "@/mcp/http";
 import { MCP_SCOPES } from "@/mcp/oauth-config";
 
@@ -27,8 +28,8 @@ export function metadataPreflight() {
  * `resource` is the exact URL clients connect to (and send as the RFC 8707
  * resource indicator), `authorization_servers` is Clerk, `scopes_supported`
  * is what a client should ask for (`offline_access` gets the refresh token
- * Google/Gemini account linking requires), and `logo_uri` points to Clock Out's
- * own icon so clients don't fall back to the root patmac.ca favicon.
+ * Google/Gemini account linking requires), and `logo_uri` is the root
+ * patmac.ca favicon, the icon every patmac.ca connector shows.
  */
 export function protectedResourceMetadata(req: Request, issuer: string) {
   const origin = publicOrigin(req);
@@ -39,7 +40,7 @@ export function protectedResourceMetadata(req: Request, issuer: string) {
     bearer_methods_supported: ["header"],
     resource_name: "Clock Out",
     resource_documentation: origin,
-    logo_uri: `${origin}/icon.svg`,
+    logo_uri: PATMAC_ICON_URL,
   };
 }
 
