@@ -1,7 +1,8 @@
 /*
  * Opens a GitHub issue for each new production error in this repo's Sentry
- * project and starts the Claude Code workflow on it. Run every ~10 minutes by
- * .github/workflows/sentry-poll.yml through scripts/sentry-poll.ts.
+ * project and starts the Claude Code workflow on it. Run every hour, and 5
+ * minutes after each Production deploy, by .github/workflows/sentry-poll.yml
+ * through scripts/sentry-poll.ts.
  *
  * Sentry's free plan can't create GitHub issues itself, so GitHub asks
  * Sentry instead. Each repo only reads its own Sentry project, so every error

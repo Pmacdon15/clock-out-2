@@ -1,8 +1,8 @@
 /*
  * Opens a GitHub issue for each new production error in this repo's Sentry
  * project and starts Claude on it, then cleans up: resolves Sentry issues
- * whose GitHub issue is already closed. Run every ~10 minutes by
- * .github/workflows/sentry-poll.yml. The logic is in src/lib/ci/sentry-poll.ts
+ * whose GitHub issue is already closed. Run every hour, and 5 minutes after
+ * each Production deploy, by .github/workflows/sentry-poll.yml. The logic is in src/lib/ci/sentry-poll.ts
  * and src/lib/ci/sentry-cleanup.ts.
  *
  *   bun scripts/sentry-poll.ts
