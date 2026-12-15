@@ -140,8 +140,28 @@ jobs:
                say there was no Sentry data), and explain the cause and the fix.
             Never merge, and never push to master.
 
+            Errors from bots, crawlers, link previews, uptime or deploy checks (such as
+            Vercel's) and headless browsers that lack a browser API (window, localStorage,
+            navigator.*, service workers, IntersectionObserver, Notification, WebGL and so
+            on) are NOT "expected" or "noise" to close: they reach Sentry because this
+            repo's code throws, so fix them the first time and every time they repeat.
+            Make the code fail gracefully:
+            - check that a browser API or feature exists before using it, and fall back to
+              a safe default when it doesn't;
+            - catch the error where it starts and show fallback UI or return a safe value,
+              instead of letting it reach an error boundary or Sentry;
+            - in route handlers and server actions, answer bot or unsupported requests with
+              a clean 4xx (or 204) instead of a 500;
+            - add a test that simulates the missing API or the bot request.
+            Never hide a real error: filter one in Sentry (beforeSend or ignoreErrors) only
+            after the code handles it, with a comment saying why. The same goes for an
+            outside service failing: if our code crashes or shows an error page because of
+            it, that is a bug here, so handle the failure gracefully.
+
             If the error is not a bug in this repo's code (for example a deliberate test
-            error, or an outside service failing), change nothing and open no PR. Comment
+            error, or an outside service failing that our code already handles gracefully,
+            or a third-party script or browser extension we can't guard against), change
+            nothing and open no PR. Comment
             on the issue with `gh issue comment ${{ env.ISSUE_NUMBER }} --body "..."`: name the Sentry
             issue and say what you found and why there is nothing to fix. Then close it
             with `gh issue close ${{ env.ISSUE_NUMBER }} --reason "not planned"`.
