@@ -69,7 +69,8 @@
   },
   "packageManager": "bun@1.4.4",
   "overrides": {
-    "@react-email/render": "$@react-email/render"
+    "@react-email/render": "$@react-email/render",
+    "vite": "^8.3.7"
   },
   "ignoreScripts": [
     "sharp",
