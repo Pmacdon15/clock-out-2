@@ -13,11 +13,14 @@ vi.mock("@clerk/nextjs/server", () => ({
 
 import {
   deleteGoogleCalendarEvent,
+  GOOGLE_CALENDAR_BLUEBERRY_COLOR_ID,
+  googleCalendarColorForOrg,
   googleCalendarToken,
   googleShiftEventId,
   mirrorShiftToGoogleCalendar,
   RATE_LIMIT_RETRY_MS,
   revokeGoogleToken,
+  toGoogleCalendarEvent,
   writeGoogleCalendarEvent,
 } from "@/lib/google-calendar";
 
@@ -87,6 +90,22 @@ describe("writeGoogleCalendarEvent", () => {
     expect(JSON.parse(fetch.mock.calls[0][1].body).location).toBe(
       "Warehouse, 1 King St",
     );
+  });
+
+  it("sends colorId on both create and update when provided", async () => {
+    const fetch = stubFetch(res(409), res(200, "{}"));
+    expect(
+      await writeGoogleCalendarEvent(
+        "tok",
+        { ...event, colorId: GOOGLE_CALENDAR_BLUEBERRY_COLOR_ID },
+        "abc123",
+      ),
+    ).toEqual({
+      ok: true,
+      outcome: "updated",
+    });
+    expect(JSON.parse(fetch.mock.calls[0][1].body).colorId).toBe("9");
+    expect(JSON.parse(fetch.mock.calls[1][1].body).colorId).toBe("9");
   });
 
   it("updates the event when it already exists", async () => {
@@ -251,6 +270,19 @@ describe("mirrorShiftToGoogleCalendar", () => {
     const body = JSON.parse(fetch.mock.calls[0][1].body);
     expect(body.id).toBe(googleShiftEventId(shift));
     expect(body.summary).toBe("Shift · Acme");
+    expect(body.colorId).toBeUndefined();
+  });
+
+  it("applies Blueberry colorId on create and update for Alpine Gasses", async () => {
+    clerk.getToken.mockResolvedValue(withCalendar);
+    clerk.getOrganization.mockResolvedValueOnce({ name: "Alpine Gasses" });
+    clerk.getOrganization.mockResolvedValueOnce({ name: "Alpine Gasses" });
+    const fetch = stubFetch(res(200, "{}"), res(409), res(200, "{}"));
+    await mirrorShiftToGoogleCalendar("added", shift);
+    await mirrorShiftToGoogleCalendar("changed", shift);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).colorId).toBe("9");
+    expect(JSON.parse(fetch.mock.calls[1][1].body).colorId).toBe("9");
+    expect(JSON.parse(fetch.mock.calls[2][1].body).colorId).toBe("9");
   });
 
   it("removes the event for a cancelled shift", async () => {
@@ -282,5 +314,29 @@ describe("revokeGoogleToken", () => {
     expect(fetch.mock.calls[0][0]).toBe("https://oauth2.googleapis.com/revoke");
     expect(fetch.mock.calls[0][1].method).toBe("POST");
     expect(fetch.mock.calls[0][1].body).toBe("token=tok");
+  });
+});
+
+describe("googleCalendarColorForOrg", () => {
+  it("maps Alpine Gasses to Blueberry (9) regardless of case or padding", () => {
+    expect(googleCalendarColorForOrg("Alpine Gasses")).toBe("9");
+    expect(googleCalendarColorForOrg("  alpine gasses  ")).toBe("9");
+  });
+
+  it("leaves other or missing organizations without a colorId override", () => {
+    expect(googleCalendarColorForOrg("Acme")).toBeUndefined();
+    expect(googleCalendarColorForOrg(null)).toBeUndefined();
+    expect(googleCalendarColorForOrg(undefined)).toBeUndefined();
+  });
+});
+
+describe("toGoogleCalendarEvent", () => {
+  it("includes colorId only when the organization has a configured color", () => {
+    expect(
+      toGoogleCalendarEvent(shift, undefined, "Alpine Gasses").colorId,
+    ).toBe("9");
+    expect(
+      toGoogleCalendarEvent(shift, undefined, "Acme").colorId,
+    ).toBeUndefined();
   });
 });

@@ -217,6 +217,17 @@ describe("addShiftsToGoogleCalendarAction", () => {
       organizationId: "org_1",
     });
   });
+
+  it("sets Blueberry colorId for Alpine Gasses and omits it for other orgs", async () => {
+    mocks.getOrganization.mockResolvedValueOnce({ name: "Alpine Gasses" });
+    await addShiftsToGoogleCalendarAction([1]);
+    expect(mocks.write.mock.calls[0][1].colorId).toBe("9");
+
+    mocks.write.mockClear();
+    mocks.getOrganization.mockResolvedValueOnce({ name: "Acme" });
+    await addShiftsToGoogleCalendarAction([1]);
+    expect(mocks.write.mock.calls[0][1].colorId).toBeUndefined();
+  });
 });
 
 describe("googleCalendarConnectedAction", () => {
