@@ -1,7 +1,6 @@
 "use server";
 
 import { auth, clerkClient } from "@clerk/nextjs/server";
-import { shiftToCalendarEvent } from "./calendar-export";
 import { dbGetScheduledShiftById, dbGetScheduledShifts } from "./db";
 import {
   deleteGoogleCalendarEvent,
@@ -10,6 +9,7 @@ import {
   googleShiftEventId,
   organizationName,
   revokeGoogleToken,
+  toGoogleCalendarEvent,
   writeGoogleCalendarEvent,
 } from "./google-calendar";
 import { SCHEDULING_FEATURE, SCHEDULING_UPGRADE_REASON } from "./plan-features";
@@ -105,7 +105,7 @@ export async function addShiftsToGoogleCalendarAction(
     }
     const write = await writeGoogleCalendarEvent(
       token,
-      shiftToCalendarEvent(shift, names.get(shift.user_id), orgName),
+      toGoogleCalendarEvent(shift, names.get(shift.user_id), orgName),
       googleShiftEventId(shift),
     ).catch((error) => {
       console.error("[Google Calendar] Couldn't reach Google:", error);
