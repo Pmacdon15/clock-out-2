@@ -83,7 +83,7 @@ jobs:
           retention-days: 1
 
       - name: Check
-        run: bunx biome ci --reporter=github .
+        run: bunx biome ci --reporter=github --error-on-warnings .
 
   commit:
     name: Commit Biome fixes

@@ -66,7 +66,7 @@ describe("THEME_INIT_SCRIPT", () => {
   });
 
   // biome-ignore lint/security/noGlobalEval: runs the exact inline script the layout ships
-  const run = () => (0, eval)(THEME_INIT_SCRIPT);
+  const run = () => globalThis.eval(THEME_INIT_SCRIPT);
 
   it("follows the system setting when nothing is saved", () => {
     systemDark = true;
