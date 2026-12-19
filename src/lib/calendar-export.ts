@@ -13,6 +13,8 @@ export type CalendarShiftEvent = {
   description: string;
   /** Where the shift is, when it has a location. */
   location?: string;
+  /** Optional Google Calendar event color id (1-11), e.g. "9" for Blueberry. */
+  colorId?: string;
   start: Date;
   end: Date;
 };

@@ -44,12 +44,46 @@ export type GoogleCalendarWrite =
   | { ok: true; outcome: "added" | "updated" }
   | { ok: false; failure: GoogleCalendarFailure };
 
+/** Google Calendar event color id for Blueberry (dark blue). */
+export const GOOGLE_CALENDAR_BLUEBERRY_COLOR_ID = "9";
+
+/**
+ * Per-org Google Calendar event colorId defaults, keyed by normalized org name.
+ * Orgs not listed here keep the user's primary calendar default color.
+ */
+const ORG_DEFAULT_CALENDAR_COLORS: Readonly<Record<string, string>> = {
+  "alpine gasses": GOOGLE_CALENDAR_BLUEBERRY_COLOR_ID,
+};
+
+/** Returns the default Google Calendar colorId for an organization, if any. */
+export function googleCalendarColorForOrg(
+  orgName?: string | null,
+): string | undefined {
+  const key = orgName?.trim().toLowerCase();
+  return key ? ORG_DEFAULT_CALENDAR_COLORS[key] : undefined;
+}
+
+/** Converts a shift into a Google Calendar event, applying any org colorId. */
+export function toGoogleCalendarEvent(
+  shift: ScheduledShift,
+  memberName?: string,
+  orgName?: string | null,
+): CalendarShiftEvent {
+  const colorId = googleCalendarColorForOrg(orgName);
+  return {
+    ...shiftToCalendarEvent(shift, memberName, orgName),
+    ...(colorId ? { colorId } : {}),
+  };
+}
+
 const eventBody = (event: CalendarShiftEvent, id: string) => ({
   id,
   summary: event.title,
   description: event.description,
   // Updates are a PUT (a full replace), so a cleared location goes away too.
   ...(event.location ? { location: event.location } : {}),
+  // Sent on both POST and PUT so schedule updates preserve the event color.
+  ...(event.colorId ? { colorId: event.colorId } : {}),
   start: { dateTime: event.start.toISOString() },
   end: { dateTime: event.end.toISOString() },
   // Brings back an event the user deleted when the shift is added again.
@@ -220,7 +254,7 @@ export async function mirrorShiftToGoogleCalendar(
   }
   const write = await writeGoogleCalendarEvent(
     token,
-    shiftToCalendarEvent(
+    toGoogleCalendarEvent(
       shift,
       undefined,
       await organizationName(shift.org_id),
