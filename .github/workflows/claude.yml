@@ -1,15 +1,16 @@
 name: Claude Code
 
 # Auto-fix pipeline: sentry-poll.yml opens a GitHub issue for each new Sentry
-# error; a person reads it and adds the `claude` label, which starts this.
-# Claude Code fixes the issue and opens a draft PR, or comments why there's
-# nothing to fix.
+# error and starts this; a `claude` label added by hand starts it too. Claude
+# Code fixes the issue and opens a draft PR, or comments why there's nothing
+# to fix.
 # Follow-ups: comment `@claude ...` on the issue or PR to run it again.
 
 on:
   issues:
     types: [labeled]
-  # Start a run by hand from the Actions tab for an issue number.
+  # Started by sentry-poll.yml for each issue it opens from a new Sentry error
+  # (issues it opens with the workflow token can't start this by label).
   workflow_dispatch:
     inputs:
       issue_number:
@@ -32,7 +33,7 @@ concurrency:
   group: claude-${{ github.event.issue.number || github.event.pull_request.number || inputs.issue_number }}
   cancel-in-progress: false
 
-# The issue being fixed, from the label event or from a run started by hand.
+# The issue being fixed, from the label event or from sentry-poll.yml.
 env:
   ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
 
@@ -107,8 +108,8 @@ jobs:
         with:
           # Runs on the Claude subscription (`claude setup-token`), not an API key.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # Lets the github-actions bot start a run. People who add the
-          # `claude` label by hand need no entry. Other bots stay blocked.
+          # sentry-poll.yml starts this as the github-actions bot. People who
+          # add the `claude` label by hand need no entry. Other bots stay blocked.
           allowed_bots: github-actions
           # master requires signed commits. Claude commits through GitHub's API,
           # which signs them, instead of with `git commit`.

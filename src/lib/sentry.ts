@@ -1,7 +1,7 @@
 /*
  * Sentry error reporting. sentry-poll.yml opens a GitHub issue for each
- * new error; adding the `claude` label after a look starts the Claude Code
- * workflow (.github/workflows/claude.yml). See docs/auto-fix-pipeline.md.
+ * new error and starts the Claude Code workflow
+ * (.github/workflows/claude.yml). See docs/auto-fix-pipeline.md.
  *
  * Errors only: no tracing, replays or logs, and no personal data. Reporting
  * is off unless NEXT_PUBLIC_SENTRY_DSN is set, so local dev and CI send

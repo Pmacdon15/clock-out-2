@@ -6,14 +6,13 @@ name: Sentry poll
 # last 50 minutes.
 #
 # Each poll opens a GitHub issue for each new production error in this repo's
-# Sentry project (Sentry details in the body, `bug` label, assigned to
-# Pmacdon15). It does not start Claude: the issue text comes from error
-# reports, so a person reads it and adds the `claude` label, which starts
-# claude.yml. Sentry's free plan can't open GitHub issues itself, so GitHub
-# asks it instead. See src/lib/ci/sentry-poll.ts. Then it cleans up: any
-# Sentry issue still unresolved whose GitHub issue is closed gets resolved
-# (needs SENTRY_WRITE_TOKEN; see src/lib/ci/sentry-cleanup.ts). Run it now
-# from the Actions tab: "Run workflow".
+# Sentry project (Sentry details in the body, `claude` and `bug` labels,
+# assigned to Pmacdon15) and starts Claude on it through claude.yml. Sentry's
+# free plan can't open GitHub issues itself, so GitHub asks it instead. See
+# src/lib/ci/sentry-poll.ts. Then it cleans up: any Sentry issue still
+# unresolved whose GitHub issue is closed gets resolved (needs
+# SENTRY_WRITE_TOKEN; see src/lib/ci/sentry-cleanup.ts). Run it now from the
+# Actions tab: "Run workflow".
 
 on:
   schedule:
@@ -27,8 +26,7 @@ on:
 permissions:
   contents: read
   issues: write
-  # The gate step reads this workflow's earlier runs.
-  actions: read
+  actions: write
 
 concurrency:
   group: sentry-poll
@@ -80,4 +78,5 @@ jobs:
           SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
           SENTRY_WRITE_TOKEN: ${{ secrets.SENTRY_WRITE_TOKEN }}
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/sentry-poll.ts
+          DISPATCH_REF: ${{ github.event_name == 'deployment_status' && github.event.repository.default_branch || github.ref_name }}
+        run: GITHUB_REF_NAME="$DISPATCH_REF" bun scripts/sentry-poll.ts
