@@ -11,6 +11,11 @@ import {
   dbUpdateNotificationPreferences,
 } from "@/lib/alerts-db";
 import { deliver, isEmailConfigured, isPushConfigured } from "@/lib/notify";
+import {
+  checkRateLimit,
+  rateLimitedMessage,
+  TEST_NOTIFICATION_LIMIT,
+} from "@/lib/rate-limit";
 import type { NotificationPreferencesInput } from "@/lib/types";
 import type { McpCaller, ToolResult } from "@/mcp/tools";
 
@@ -86,6 +91,22 @@ export async function manageNotificationPreferencesTool(
   };
 
   if (action === "send_test") {
+    // Same per-user limit as the app's "Send a test notification" button,
+    // so a looping client can't spend SES and push quota.
+    const limited = await checkRateLimit(
+      TEST_NOTIFICATION_LIMIT,
+      caller.userId,
+    );
+    if (!limited.ok) {
+      return {
+        summary: rateLimitedMessage(limited.retryAfterSeconds),
+        data: {
+          status: "rate_limited",
+          retry_after_seconds: limited.retryAfterSeconds,
+        },
+        isError: true,
+      };
+    }
     const client = await clerkClient();
     const user = await client.users.getUser(caller.userId);
     const counts = await deliver([

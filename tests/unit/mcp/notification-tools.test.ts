@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
   dbGetNotificationPreferences: vi.fn(),
   dbUpdateNotificationPreferences: vi.fn(),
   dbSetUserTimezone: vi.fn(),
+  checkRateLimit: vi.fn(),
 }));
 
 vi.mock("@clerk/nextjs/server", () => ({
@@ -17,6 +18,16 @@ vi.mock("@/lib/notify", () => ({
   deliver: m.deliver,
   isEmailConfigured: () => true,
   isPushConfigured: () => false,
+}));
+vi.mock("@/lib/rate-limit", () => ({
+  checkRateLimit: m.checkRateLimit,
+  rateLimitedMessage: (seconds: number) =>
+    `Too many requests. Try again in ${seconds} seconds.`,
+  TEST_NOTIFICATION_LIMIT: {
+    name: "test-notification",
+    limit: 5,
+    windowSeconds: 3600,
+  },
 }));
 vi.mock("@/lib/alerts-db", () => ({
   dbGetNotificationPreferences: m.dbGetNotificationPreferences,
@@ -31,6 +42,7 @@ const caller = { userId: "user_sam", client: "Claude" };
 beforeEach(() => {
   vi.clearAllMocks();
   m.dbGetNotificationPreferences.mockResolvedValue(undefined);
+  m.checkRateLimit.mockResolvedValue({ ok: true, remaining: 4 });
 });
 
 describe("manage_notification_preferences", () => {
@@ -98,5 +110,24 @@ describe("manage_notification_preferences", () => {
       userId: "user_sam",
       email: "sam@example.com",
     });
+    expect(m.checkRateLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "test-notification" }),
+      "user_sam",
+    );
+  });
+
+  it("refuses a test notification once the caller's limit is reached", async () => {
+    m.checkRateLimit.mockResolvedValue({ ok: false, retryAfterSeconds: 600 });
+    const res = await manageNotificationPreferencesTool(caller, {
+      action: "send_test",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.data).toMatchObject({
+      status: "rate_limited",
+      retry_after_seconds: 600,
+    });
+    expect(res.summary).toBe("Too many requests. Try again in 600 seconds.");
+    expect(m.deliver).not.toHaveBeenCalled();
+    expect(m.getUser).not.toHaveBeenCalled();
   });
 });

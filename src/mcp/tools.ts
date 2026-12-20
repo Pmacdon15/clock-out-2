@@ -41,7 +41,12 @@ import {
 import { payRateMap } from "@/lib/pay";
 import { loadPdfImage } from "@/lib/pdf-image";
 import { punchReverseGeocode, punchSearchAddress } from "@/lib/punch-geocode";
-import { checkRateLimit, INVITE_LIMIT } from "@/lib/rate-limit";
+import {
+  checkRateLimit,
+  INVITE_LIMIT,
+  rateLimitedMessage,
+  TEST_REPORT_LIMIT,
+} from "@/lib/rate-limit";
 import { orgHasReportingFeature, sendWeeklyReports } from "@/lib/reports";
 import {
   buildEmployeeSummary,
@@ -4227,6 +4232,20 @@ export async function manageReportingSettingsTool(
   }
 
   if (action === "send_test_report") {
+    // Each report emails every admin through SES, so it shares the per-org
+    // limit of the app's "Send this week's report now" button.
+    const limited = await checkRateLimit(TEST_REPORT_LIMIT, org.orgId);
+    if (!limited.ok) {
+      return {
+        summary: rateLimitedMessage(limited.retryAfterSeconds),
+        data: {
+          status: "rate_limited",
+          retry_after_seconds: limited.retryAfterSeconds,
+          organization: { org_id: org.orgId, name: org.orgName },
+        },
+        isError: true,
+      };
+    }
     const endDate = new Date();
     const startDate = startOfDay(subDays(endDate, 7));
     const sent = await sendWeeklyReports(startDate, endDate, org.orgId);
@@ -4627,7 +4646,15 @@ export async function runHoursReportTool(
       .map((r) => r.user_id);
 
     let sent = false;
+    let retryAfterSeconds: number | null = null;
     if (recipients.length > 0 && withHours.length > 0) {
+      // Emailing the report goes to every admin through SES, so it shares
+      // the per-org limit of the app's "Send this week's report now" button.
+      const limited = await checkRateLimit(TEST_REPORT_LIMIT, org.orgId);
+      if (!limited.ok) retryAfterSeconds = limited.retryAfterSeconds;
+    }
+    const rateLimited = retryAfterSeconds !== null;
+    if (!rateLimited && recipients.length > 0 && withHours.length > 0) {
       // The email pipeline works on whole days at midnight (exclusive end),
       // the same way the scheduled reports call it.
       const emailStart = startOfDay(new Date(`${startStr}T00:00:00`));
@@ -4646,15 +4673,20 @@ export async function runHoursReportTool(
     email = {
       status: sent
         ? "sent"
-        : recipients.length === 0
-          ? "no_admin_recipients"
-          : withHours.length === 0
-            ? "no_completed_shifts"
-            : "failed",
+        : rateLimited
+          ? "rate_limited"
+          : recipients.length === 0
+            ? "no_admin_recipients"
+            : withHours.length === 0
+              ? "no_completed_shifts"
+              : "failed",
       recipients,
       members_emailed: reports
         .filter((r) => withHours.includes(r.user_id))
         .map((r) => r.name),
+      ...(retryAfterSeconds !== null
+        ? { retry_after_seconds: retryAfterSeconds }
+        : {}),
     };
   }
 
@@ -4670,11 +4702,13 @@ export async function runHoursReportTool(
     emailSummary =
       email.status === "sent"
         ? ` Emailed the report to ${(email.recipients as string[]).join(", ")}.`
-        : email.status === "no_completed_shifts"
-          ? " No email sent: there are no completed shifts in this period."
-          : email.status === "no_admin_recipients"
-            ? " No email sent: no admin has an email address."
-            : " Could not send the report email (check the email service configuration).";
+        : email.status === "rate_limited"
+          ? ` No email sent: ${rateLimitedMessage(email.retry_after_seconds as number)}`
+          : email.status === "no_completed_shifts"
+            ? " No email sent: there are no completed shifts in this period."
+            : email.status === "no_admin_recipients"
+              ? " No email sent: no admin has an email address."
+              : " Could not send the report email (check the email service configuration).";
   }
 
   return {

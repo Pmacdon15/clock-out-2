@@ -82,13 +82,22 @@ export function outlookCalendarUrl(event: CalendarShiftEvent): string {
   return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
 }
 
-/** Escapes text for an iCalendar TEXT value (RFC 5545 §3.3.11). */
+/** Control characters other than tab, CR and LF: never valid in TEXT. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point.
+const ICS_CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+
+/**
+ * Escapes text for an iCalendar TEXT value (RFC 5545 §3.3.11). Every line
+ * break, a lone CR included, becomes "\n", so a shift note or location can
+ * never start a new property line in the feed.
+ */
 export const escapeIcsText = (text: string) =>
   text
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")
-    .replace(/\r?\n/g, "\\n");
+    .replace(/\r\n|\r|\n/g, "\\n")
+    .replace(ICS_CONTROL_CHARS, "");
 
 /** Folds a content line to at most 75 octets (RFC 5545 §3.1). */
 export function foldIcsLine(line: string): string {

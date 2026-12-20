@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodePdfImage,
   loadPdfImage,
+  MAX_IMAGE_BYTES,
   MAX_IMAGE_SIZE,
+  MAX_PNG_PIXELS,
   parseJpeg,
   parsePng,
   unfilterPng,
@@ -240,6 +242,9 @@ describe("parsePng", () => {
       png(ihdr(1, 1, 2), chunk("IDAT", [1, 2, 3])), // corrupt deflate data
       png(ihdr(1, 1, 2), idat([[9, 1, 2, 3]])), // bad filter type
       png(body), // no IHDR at all
+      png(ihdr(MAX_PNG_PIXELS / 4096 + 1, 4096, 0), body), // too many pixels
+      // More image data than a 1x1 RGB image can hold (a deflate bomb).
+      png(ihdr(1, 1, 2), idat([[0, ...new Array(1000).fill(1)]])),
     ];
     for (const bytes of cases) {
       expect(await parsePng(bytes)).toBeNull();
@@ -294,6 +299,26 @@ describe("loadPdfImage", () => {
     expect(await loadPdfImage("https://x/logo")).toBeNull();
 
     fetchMock.mockRejectedValueOnce(new Error("offline"));
+    expect(await loadPdfImage("https://x/logo")).toBeNull();
+  });
+
+  it("skips images larger than MAX_IMAGE_BYTES", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Declared too large: not even read.
+    fetchMock.mockResolvedValueOnce(
+      new Response(jpeg(0xc0, 3), {
+        status: 200,
+        headers: { "content-length": String(MAX_IMAGE_BYTES + 1) },
+      }),
+    );
+    expect(await loadPdfImage("https://x/logo")).toBeNull();
+
+    // No length given, but the body turns out too large.
+    const oversized = new Uint8Array(MAX_IMAGE_BYTES + 1);
+    oversized.set(jpeg(0xc0, 3));
+    fetchMock.mockResolvedValueOnce(new Response(oversized, { status: 200 }));
     expect(await loadPdfImage("https://x/logo")).toBeNull();
   });
 });
