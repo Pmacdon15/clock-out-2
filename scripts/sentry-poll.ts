@@ -1,15 +1,16 @@
 /*
  * Opens a GitHub issue for each new production error in this repo's Sentry
- * project and starts Claude on it, then cleans up: resolves Sentry issues
- * whose GitHub issue is already closed. Run every hour, and 5 minutes after
- * each Production deploy, by .github/workflows/sentry-poll.yml. The logic is in src/lib/ci/sentry-poll.ts
+ * project (a person adds the `claude` label to start Claude), then cleans
+ * up: resolves Sentry issues whose GitHub issue is already closed. Run every
+ * hour, and 5 minutes after each Production deploy, by
+ * .github/workflows/sentry-poll.yml. The logic is in src/lib/ci/sentry-poll.ts
  * and src/lib/ci/sentry-cleanup.ts.
  *
  *   bun scripts/sentry-poll.ts
  *
  * Reads SENTRY_READ_TOKEN (polling), SENTRY_WRITE_TOKEN (cleanup), GH_TOKEN
- * (the workflow's token), GITHUB_REPOSITORY and GITHUB_REF_NAME (the branch to
- * run claude.yml from). SENTRY_ORG and SENTRY_PROJECT default to this app's.
+ * (the workflow's token) and GITHUB_REPOSITORY. SENTRY_ORG and SENTRY_PROJECT
+ * default to this app's.
  * Each step without its token says so and is skipped.
  */
 import { resolveClosedIssues } from "../src/lib/ci/sentry-cleanup";
@@ -18,9 +19,8 @@ import { createGitHubFetch } from "../src/lib/ci/sentry-issue-status";
 import { pollSentry } from "../src/lib/ci/sentry-poll";
 
 const repo = process.env.GITHUB_REPOSITORY;
-const ref = process.env.GITHUB_REF_NAME;
-if (!repo || !ref) {
-  console.error("Set GITHUB_REPOSITORY and GITHUB_REF_NAME.");
+if (!repo) {
+  console.error("Set GITHUB_REPOSITORY.");
   process.exit(1);
 }
 
@@ -37,7 +37,6 @@ if (readToken) {
     org,
     project,
     repo,
-    ref,
     assignee: "Pmacdon15",
     now,
   });
