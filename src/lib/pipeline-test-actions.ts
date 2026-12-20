@@ -5,7 +5,7 @@ import * as Sentry from "@sentry/nextjs";
 
 /**
  * Emails allowed to send a test error, from the comma-separated
- * PIPELINE_TEST_EMAILS env var. Each test error starts a Claude Code run,
+ * PIPELINE_TEST_EMAILS env var. Each test error opens a GitHub issue,
  * so nobody else may send one.
  */
 function allowedEmails() {
@@ -19,7 +19,7 @@ function allowedEmails() {
  * Sends a fake error to Sentry to test the auto-fix pipeline
  * (docs/auto-fix-pipeline.md). Every call gets its own ID and Sentry
  * fingerprint, so it is a new Sentry issue and the "new issue" alert fires
- * again: Sentry → GitHub → Claude → draft PR.
+ * again: Sentry → GitHub issue → (add the `claude` label) Claude → draft PR.
  */
 export async function sendPipelineTestErrorAction() {
   const user = await currentUser();
