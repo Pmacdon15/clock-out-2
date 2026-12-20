@@ -50,6 +50,9 @@ describe("legacyTabRedirect", () => {
 
   it("sends an unknown tab to the time clock", () => {
     expect(redirect("/?defaultTab=nope")).toBe("https://clock.test/");
+    // Inherited object keys aren't tabs either.
+    expect(redirect("/?defaultTab=constructor")).toBe("https://clock.test/");
+    expect(redirect("/?defaultTab=__proto__")).toBe("https://clock.test/");
   });
 
   it("leaves every other URL alone", () => {

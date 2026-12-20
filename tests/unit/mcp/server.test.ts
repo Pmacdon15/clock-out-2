@@ -1068,6 +1068,32 @@ describe("run_hours_report", () => {
     expect(res.data.email).toMatchObject({ status: "no_completed_shifts" });
     expect(res.data.reports).toBeUndefined();
   });
+
+  it("doesn't email the report once the org's report limit is reached", async () => {
+    mockCheckRateLimit.mockResolvedValueOnce({
+      ok: false,
+      retryAfterSeconds: 1200,
+    });
+    const res = await runHoursReportTool(caller, {
+      member: "Adam",
+      start_date: "2026-10-01",
+      end_date: "2026-10-15",
+      deliver: "both",
+    });
+
+    expect(mockCheckRateLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "test-report" }),
+      "org_1",
+    );
+    expect(mockSendWeeklyReports).not.toHaveBeenCalled();
+    expect(res.data.email).toMatchObject({
+      status: "rate_limited",
+      retry_after_seconds: 1200,
+    });
+    expect(res.summary).toContain("No email sent: Too many requests");
+    // The hours still come back to the chat.
+    expect(res.data.reports).toBeDefined();
+  });
 });
 
 describe("manage_reporting_settings", () => {
@@ -1116,6 +1142,36 @@ describe("manage_reporting_settings", () => {
       action: "send_test_report",
     });
     expect(res.data.status).toBe("reporting_not_enabled");
+    expect(mockSendWeeklyReports).not.toHaveBeenCalled();
+  });
+
+  it("sends a test report within the org's report limit", async () => {
+    mockSendWeeklyReports.mockResolvedValueOnce(true);
+    const res = await manageReportingSettingsTool(caller, {
+      action: "send_test_report",
+    });
+    expect(mockCheckRateLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "test-report" }),
+      "org_1",
+    );
+    expect(mockSendWeeklyReports).toHaveBeenCalledTimes(1);
+    expect(res.data.status).toBe("report_sent");
+  });
+
+  it("refuses a test report once the org's report limit is reached", async () => {
+    mockCheckRateLimit.mockResolvedValueOnce({
+      ok: false,
+      retryAfterSeconds: 1200,
+    });
+    const res = await manageReportingSettingsTool(caller, {
+      action: "send_test_report",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.data).toMatchObject({
+      status: "rate_limited",
+      retry_after_seconds: 1200,
+    });
+    expect(res.summary).toContain("Too many requests");
     expect(mockSendWeeklyReports).not.toHaveBeenCalled();
   });
 

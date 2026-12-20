@@ -21,6 +21,16 @@ export type PdfImage = {
 /** Larger PNGs are downscaled so the logo doesn't bloat the PDF. */
 export const MAX_IMAGE_SIZE = 256;
 
+/** Largest logo download read; anything bigger is skipped. */
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Most pixels a PNG may declare. Decoding allocates width × height bytes per
+ * channel, so a tiny file claiming huge dimensions (or a deflate bomb) is
+ * refused instead of exhausting the export's memory.
+ */
+export const MAX_PNG_PIXELS = 4096 * 4096;
+
 /* ----------------------------------------------------------------- JPEG -- */
 
 // Start-of-frame markers (baseline, extended, progressive, lossless...).
@@ -72,6 +82,8 @@ const PNG_CHANNELS: Record<number, number> = {
 async function transform(
   data: Uint8Array,
   stream: CompressionStream | DecompressionStream,
+  /** Throws once the output passes this many bytes. */
+  maxBytes = Number.POSITIVE_INFINITY,
 ): Promise<Uint8Array> {
   const readable = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -88,6 +100,10 @@ async function transform(
     if (done) break;
     chunks.push(value);
     total += value.length;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error("Image data is larger than its dimensions allow");
+    }
   }
   const out = new Uint8Array(total);
   let position = 0;
@@ -192,6 +208,7 @@ export async function parsePng(bytes: Uint8Array): Promise<PdfImage | null> {
 
   const channels = PNG_CHANNELS[colorType];
   if (!channels || !width || !height || idat.length === 0) return null;
+  if (width * height > MAX_PNG_PIXELS) return null;
   if (colorType === 3 && !palette) return null;
 
   const compressed = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
@@ -203,7 +220,12 @@ export async function parsePng(bytes: Uint8Array): Promise<PdfImage | null> {
 
   let inflated: Uint8Array;
   try {
-    inflated = await transform(compressed, new DecompressionStream("deflate"));
+    // A scanline is a filter byte plus its pixels; never inflate more.
+    inflated = await transform(
+      compressed,
+      new DecompressionStream("deflate"),
+      height * (width * channels + 1),
+    );
   } catch {
     return null;
   }
@@ -281,7 +303,12 @@ export async function loadPdfImage(
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
-    return await decodePdfImage(new Uint8Array(await res.arrayBuffer()));
+    if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) {
+      return null;
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.byteLength > MAX_IMAGE_BYTES) return null;
+    return await decodePdfImage(bytes);
   } catch {
     return null;
   }

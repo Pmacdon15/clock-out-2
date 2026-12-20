@@ -59,6 +59,11 @@ describe("calendar export", () => {
 
   it("escapes and folds iCalendar text", () => {
     expect(escapeIcsText("a;b,c\\d\ne")).toBe("a\\;b\\,c\\\\d\\ne");
+    // A lone CR or CRLF can't start a new property line, and other control
+    // characters are dropped.
+    expect(escapeIcsText("a\rEND:VEVENT\r\nb\u0000c\td")).toBe(
+      "a\\nEND:VEVENT\\nbc\td",
+    );
     expect(foldIcsLine("short")).toBe("short");
     const folded = foldIcsLine(`SUMMARY:${"é".repeat(80)}`);
     for (const line of folded.split("\r\n")) {

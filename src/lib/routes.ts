@@ -34,7 +34,10 @@ export function legacyTabRedirect(url: URL): URL | null {
 
   const target = new URL(url);
   target.searchParams.delete("defaultTab");
-  target.pathname =
-    tab in DASHBOARD_ROUTES ? DASHBOARD_ROUTES[tab as DashboardTab] : "/";
+  // Own keys only: `in` would also match inherited names such as
+  // "constructor" and put a function's source in the path.
+  target.pathname = Object.hasOwn(DASHBOARD_ROUTES, tab)
+    ? DASHBOARD_ROUTES[tab as DashboardTab]
+    : "/";
   return target;
 }
